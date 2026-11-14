@@ -103,8 +103,8 @@ impl DaemonConfig {
     /// silently overwriting the pidfile. Opt out with
     /// [`no_lockfile`](DaemonConfig::no_lockfile).
     ///
-    /// A path that is a symlink fails the start: a failed start removes the
-    /// pidfile it wrote, and could not remove one written through a link.
+    /// The path must name a regular file if it exists. A symlink fails the
+    /// start because rollback removes the pidfile by path.
     pub fn pidfile(&mut self, path: impl Into<PathBuf>) -> &mut Self {
         self.pidfile = Some(path.into());
         self
@@ -173,6 +173,7 @@ impl DaemonConfig {
     /// Default: derived — the pidfile (if any) doubles as the lockfile, so a
     /// pidfile alone enforces a single instance. Overrides a previous
     /// [`no_lockfile`](DaemonConfig::no_lockfile) (last call wins).
+    /// An existing file or symlink target must be a regular file.
     pub fn lockfile(&mut self, path: impl Into<PathBuf>) -> &mut Self {
         self.lockfile = LockfileSetting::Path(path.into());
         self

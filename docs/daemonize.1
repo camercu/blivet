@@ -85,7 +85,8 @@ Write the daemon\(cqs PID to \f[I]path\f[R].
 The path must be absolute.
 When \f[B]\(enlock\f[R] is not specified, the pidfile is also used as
 the lock file, providing single\-instance enforcement by default.
-A \f[I]path\f[R] that is a symlink is refused.
+An existing \f[I]path\f[R] must name a regular file.
+Symlinks are refused.
 .TP
 \f[B]\-c\f[R], \f[B]\(enchdir\f[R] \f[I]path\f[R]
 Change the daemon\(cqs working directory to \f[I]path\f[R] (default:
@@ -122,7 +123,7 @@ Prevents multiple instances of the same daemon from running
 simultaneously.
 The lock file is held for the lifetime of the daemon process and
 survives across \f[B]exec\f[R](3).
-The path must be absolute.
+The path must be absolute and the opened file must be a regular file.
 Defaults to the \f[B]\(enpidfile\f[R] path when not specified, so a
 pidfile alone is sufficient for single\-instance enforcement.
 Use \f[B]\(enlock\f[R] with a different path to separate the lock file

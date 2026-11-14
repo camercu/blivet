@@ -769,6 +769,70 @@ fn parent_waits_for_exec_before_exiting() {
     );
 }
 
+#[test]
+fn pidfile_and_lockfile_fifos_are_refused() {
+    use std::os::unix::fs::FileTypeExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let fifo = dir.path().join("startup.fifo");
+    nix::unistd::mkfifo(&fifo, nix::sys::stat::Mode::S_IRWXU).unwrap();
+    let fifo_path = fifo.to_str().unwrap();
+    let lock_link = dir.path().join("lock-link");
+    std::os::unix::fs::symlink(&fifo, &lock_link).unwrap();
+
+    for flags in [
+        &["--pidfile", fifo_path][..],
+        &["--pidfile", fifo_path, "--no-lock"],
+        &["--lock", fifo_path],
+        &["--lock", lock_link.to_str().unwrap()],
+    ] {
+        let mut child = KillOnDrop(
+            daemonize_cmd()
+                .arg("--foreground")
+                .args(flags)
+                .args(["--", "true"])
+                .stderr(std::process::Stdio::piped())
+                .spawn()
+                .unwrap(),
+        );
+        let status =
+            wait_for_child(&mut child.0).unwrap_or_else(|| panic!("startup blocked on {flags:?}"));
+        let mut stderr = String::new();
+        std::io::Read::read_to_string(child.0.stderr.as_mut().unwrap(), &mut stderr).unwrap();
+        assert_eq!(status.code(), Some(73), "{flags:?}: {stderr}");
+        assert!(stderr.contains("regular file"), "{flags:?}: {stderr}");
+        assert!(fifo.symlink_metadata().unwrap().file_type().is_fifo());
+    }
+}
+
+#[test]
+fn pidfile_and_lockfile_fifos_are_refused_with_a_reader() {
+    use std::os::unix::fs::FileTypeExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let fifo = dir.path().join("startup.fifo");
+    nix::unistd::mkfifo(&fifo, nix::sys::stat::Mode::S_IRWXU).unwrap();
+    #[allow(clippy::disallowed_methods)] // open a reader without waiting for a writer
+    let _reader = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(&fifo)
+        .unwrap();
+
+    for flags in [&["--pidfile", "--no-lock"][..], &["--lock"]] {
+        let output = daemonize_cmd()
+            .args(["--foreground", flags[0], fifo.to_str().unwrap()])
+            .args(&flags[1..])
+            .args(["--", "true"])
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(73), "{flags:?}: {stderr}");
+        assert!(stderr.contains("regular file"), "{flags:?}: {stderr}");
+        assert!(fifo.symlink_metadata().unwrap().file_type().is_fifo());
+    }
+}
+
 // --- Exec failure reporting (R43, R44) ---
 
 // Covers: R55

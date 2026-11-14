@@ -5,7 +5,7 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::path::Path;
 
 use nix::fcntl::{Flock, FlockArg, OFlag};
-use nix::sys::stat::Mode;
+use nix::sys::stat::{Mode, fstat};
 use nix::unistd::Whence;
 
 use super::*;
@@ -32,9 +32,7 @@ pub(crate) fn lock_path(
     derived: bool,
 ) -> Result<(Flock<OwnedFd>, bool, FileId), ErrorKind> {
     for _ in 0..LOCK_ATTEMPTS {
-        let (flock, created) = lock_once(path, derived)?;
-        let locked = file_id(&*flock)
-            .map_err(|e| ErrorKind::LockfileError(format!("fstat {}: {e}", path.display())))?;
+        let (flock, created, locked) = lock_once(path, derived)?;
         let named = stat_if_named(path, locked)
             .map_err(|e| ErrorKind::LockfileError(format!("stat {}: {e}", path.display())))?;
         if named.is_some() {
@@ -59,14 +57,14 @@ pub(crate) fn open_and_lock(path: &Path) -> Result<Flock<OwnedFd>, ErrorKind> {
 const LOCK_ATTEMPTS: usize = 8;
 
 /// Opens the lockfile and takes its lock, without checking the path.
-fn lock_once(path: &Path, derived: bool) -> Result<(Flock<OwnedFd>, bool), ErrorKind> {
-    let flags = if derived {
-        OFlag::O_WRONLY | OFlag::O_NOFOLLOW
-    } else {
-        OFlag::O_WRONLY
-    };
+fn lock_once(path: &Path, derived: bool) -> Result<(Flock<OwnedFd>, bool, FileId), ErrorKind> {
+    let mut flags = OFlag::O_WRONLY | OFlag::O_NONBLOCK | OFlag::O_NOCTTY;
+    if derived {
+        flags |= OFlag::O_NOFOLLOW;
+    }
     let (fd, created) = open_creating(path, flags, Mode::from_bits_truncate(0o644))
-        .map_err(|e| ErrorKind::LockfileError(open_failure(path, &e)))?;
+        .map_err(|e| ErrorKind::LockfileError(open_failure(path, &e, derived)))?;
+    let id = regular_file_id(&fd, path).map_err(ErrorKind::LockfileError)?;
 
     #[cfg(test)]
     crate::steps::failpoints::unlink_if_injected(path);
@@ -80,7 +78,7 @@ fn lock_once(path: &Path, derived: bool) -> Result<(Flock<OwnedFd>, bool), Error
             ErrorKind::LockfileError(format!("flock {}: {e}", path.display()))
         }
     })?;
-    Ok((flock, created))
+    Ok((flock, created, id))
 }
 
 /// Step 8, first half: take hold of the pidfile, without writing it yet.
@@ -126,23 +124,40 @@ pub(crate) fn open_pidfile<'a>(
     // written through a link.
     let fd = open_above_stdio(
         pidfile_path,
-        OFlag::O_WRONLY | OFlag::O_CREAT | OFlag::O_TRUNC | OFlag::O_NOFOLLOW,
+        OFlag::O_WRONLY | OFlag::O_CREAT | OFlag::O_NOFOLLOW | OFlag::O_NONBLOCK | OFlag::O_NOCTTY,
         Mode::from_bits_truncate(0o644),
     )
-    .map_err(|e| ErrorKind::PidfileError(open_failure(pidfile_path, &e)))?;
+    .map_err(|e| ErrorKind::PidfileError(open_failure(pidfile_path, &e, true)))?;
+    let id = regular_file_id(&fd, pidfile_path).map_err(ErrorKind::PidfileError)?;
+    nix::unistd::ftruncate(&fd, 0).map_err(|e| {
+        ErrorKind::PidfileError(format!("truncate {}: {e}", pidfile_path.display()))
+    })?;
     Ok(Pidfile::Opened {
         fd,
         path: pidfile_path,
+        id,
     })
+}
+
+fn regular_file_id(fd: &OwnedFd, path: &Path) -> Result<FileId, String> {
+    let st = fstat(fd).map_err(|e| format!("fstat {}: {e}", path.display()))?;
+    if st.st_mode & libc::S_IFMT != libc::S_IFREG {
+        return Err(not_regular(path));
+    }
+    Ok(FileId::of(&st))
+}
+
+fn not_regular(path: &Path) -> String {
+    format!("{} must name a regular file", path.display())
 }
 
 /// Why opening `path` failed. A refusal under `O_NOFOLLOW` is `ELOOP` on
 /// Linux and macOS but `EMLINK` on FreeBSD, so the path says what it is.
-fn open_failure(path: &Path, e: &std::io::Error) -> String {
-    if is_symlink(path) {
+fn open_failure(path: &Path, e: &std::io::Error, nofollow: bool) -> String {
+    if nofollow && is_symlink(path) {
         not_the_file(path)
     } else {
-        format!("cannot open {}: {e}", path.display())
+        format!("cannot open {} as a regular file: {e}", path.display())
     }
 }
 
@@ -172,17 +187,22 @@ pub(crate) enum Pidfile<'a> {
     /// The pidfile is the lockfile, already open and locked by step 7.
     Locked(&'a Flock<OwnedFd>),
     /// A standalone pidfile, created or truncated by [`open_pidfile`].
-    Opened { fd: OwnedFd, path: &'a Path },
+    Opened {
+        fd: OwnedFd,
+        path: &'a Path,
+        id: FileId,
+    },
 }
 
 impl Pidfile<'_> {
     /// The identity of the file taken hold of, for its removal on failure.
     pub(crate) fn id(&self) -> Result<FileId, ErrorKind> {
-        let fd = match self {
-            Pidfile::Locked(flock) => flock.as_fd(),
-            Pidfile::Opened { fd, .. } => fd.as_fd(),
-        };
-        file_id(fd).map_err(|e| ErrorKind::PidfileError(format!("fstat: {e}")))
+        match self {
+            Pidfile::Locked(flock) => {
+                file_id(flock.as_fd()).map_err(|e| ErrorKind::PidfileError(format!("fstat: {e}")))
+            }
+            Pidfile::Opened { id, .. } => Ok(*id),
+        }
     }
 
     /// Step 8, second half: write this process's PID, replacing any content.
@@ -203,7 +223,7 @@ impl Pidfile<'_> {
                     .map_err(|e| ErrorKind::PidfileError(format!("write: {e}")))?;
                 Ok(None)
             }
-            Pidfile::Opened { fd, path } => {
+            Pidfile::Opened { fd, path, .. } => {
                 inject_pidfile_write_failure()?;
                 write_all_fd(&fd, content.as_bytes()).map_err(|e| {
                     ErrorKind::PidfileError(format!("write {}: {e}", path.display()))
@@ -404,7 +424,7 @@ mod tests {
     #[test]
     fn write_pidfile_standalone_truncates_stale_content() {
         // A stale pidfile longer than the new PID must not keep a garbage
-        // tail (O_TRUNC): "999999999999\n" overwritten by pid 42 must read
+        // tail: "999999999999\n" overwritten by pid 42 must read
         // "42\n", not "42\n9999999999\n".
         let dir = tempfile::tempdir().unwrap();
         let pidfile = dir.path().join("stale.pid");
@@ -477,7 +497,6 @@ mod tests {
         let pidfile = dir.path().join("test.pid");
         let lockfile_path = dir.path().join("test.lock");
         let flock = open_and_lock(&lockfile_path).unwrap();
-        // lockfile_path differs from pidfile — should use std::fs::write path
         let result = write_pidfile(&pidfile, Some((lockfile_path.as_path(), &flock)));
         assert!(result.is_ok());
         let contents = std::fs::read_to_string(&pidfile).unwrap();

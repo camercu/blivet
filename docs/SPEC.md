@@ -359,7 +359,8 @@ contain a NUL byte — such a path is rejected up front rather than
 surfacing as a late `EINVAL` when first passed to a syscall. Pidfile,
 stdout, stderr, and lockfile paths must be absolute when configured.
 Chdir path must be absolute, must exist, and must be a directory.
-Pidfile path must not be a directory. Parent directories of the
+Pidfile and lockfile paths must name regular files once opened. Validation
+rejects directories up front. Parent directories of the
 configured *file* paths (pidfile, stdout, stderr, lockfile) must exist,
 must be directories, and must be writable. A parent that exists as a
 regular file is rejected here rather than surfacing later as a failure
@@ -517,14 +518,16 @@ undefined behaviour. The error reports that environment as
    foreground). See /dev/null redirect policy.
 7. **Open and lock lockfile** (if configured or derived from the
    pidfile — see Lockfile derivation). Open with
-   `O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC`, mode 0644, falling back
+   `O_WRONLY | O_NONBLOCK | O_NOCTTY | O_CREAT | O_EXCL | O_CLOEXEC`,
+   mode 0644, falling back
    to an open without `O_CREAT` when that fails, which tells the start
    whether it created the file (R164). A path gone by the fallback, as
    another instance's rollback removes it, is tried again from the
    exclusive open; a dangling symlink creates its target through the
    link, which is not the start's to remove. A lockfile derived from
-   the pidfile also opens with `O_NOFOLLOW` (see pidfile mechanics). Then
-   `flock(LOCK_EX | LOCK_NB)`, and recheck that the path still names
+   the pidfile also opens with `O_NOFOLLOW` (see pidfile mechanics). Check
+   that the opened descriptor names a regular file before taking
+   `flock(LOCK_EX | LOCK_NB)`, then recheck that the path still names
    the locked file, reopening if not (R169). Open failure:
    `LockfileError`. Flock failure: `LockConflict`. The fd is held from
    here on: step 13 spares it, and step 18 hands it to the context.
@@ -696,14 +699,15 @@ The append flag applies uniformly to both stdout and stderr.
 
 ### Pidfile mechanics
 
-A pidfile path that is a symlink fails the start, since a failed start could
-not remove a pidfile written through one (R164). If lockfile and pidfile are
+A pidfile must be a regular file. A symlink fails the start because rollback
+removes the pidfile by path (R164). If lockfile and pidfile are
 the same file, check with `lstat` that the pidfile path itself is the file
 locked at step 7, else `PidfileError`; then seek to 0, truncate, and write
 PID + `\n` to the already-locked fd. A lockfile derived from the pidfile opened
 with `O_NOFOLLOW` at step 7, so there a symlink fails as `LockfileError`.
-Otherwise open with `O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW`, mode 0644,
-write PID + `\n`, and keep the descriptor for step 16's `fchown` (R163). An
+Otherwise open with `O_WRONLY | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY`,
+mode 0644. Check that the descriptor names a regular file, truncate it, write
+PID + `\n`, and keep it for step 16's `fchown` (R163). An
 explicit lockfile may be a symlink, even to the pidfile. Write failure returns
 `PidfileError`. When not configured, no pidfile is created. The pidfile is
 removed on exit when `cleanup_on_drop` is `true` (the default); see

@@ -100,8 +100,9 @@ build from 24 crates to 11; `cargo install blivet` is unaffected either way.
 
 The minimal example above writes a locked pidfile, so a second instance fails
 with `LockConflict` (exit 69) instead of overwriting it. Call `lockfile()` to
-lock a separate path, or `no_lockfile()` to write the pidfile unlocked. The
-other defaults match `daemonize(1)`. Stdout and stderr go to `/dev/null`, the
+lock a separate path, or `no_lockfile()` to write the pidfile unlocked. Both
+paths must open as regular files. The other defaults match `daemonize(1)`.
+Stdout and stderr go to `/dev/null`, the
 working directory is `/`, and inherited fds are closed. Use absolute paths, and
 redirect any output you want to keep. A fuller setup:
 
