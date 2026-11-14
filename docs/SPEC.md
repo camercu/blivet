@@ -120,7 +120,8 @@ The context-dependent sites, each carrying the single-threaded contract:
   checked `daemonize` after its guard.
 - `lib.rs`: `daemonize_unchecked()` and `daemonize_with_unchecked()` are
   public `unsafe fn`s (caller contract), and the safe `daemonize()` and
-  `daemonize_with()` call them via `unsafe { … }` after the guard.
+  `daemonize_with()` reject a requested fd sweep, then call them via
+  `unsafe { … }` after the thread-count guard.
 - `identity.rs`: `ResolvedIdentity::switch_to()` is a crate-private
   `unsafe fn` that calls `setenv` (`USER`/`HOME`/`LOGNAME`); the
   post-fork sequence calls it under `daemonize_inner`'s contract.
@@ -277,7 +278,9 @@ platforms whose thread count can be read — Android included. Consumers
 cannot see the crate's own aliases and gate by `target_os` instead; the
 front page of the crate carries that form.
 
-The recommended entry point. Reads the current process's thread count,
+The recommended entry point. Both checked entry points return
+`ValidationError` for `close_fds(true)` before changing process state.
+With the sweep disabled, `daemonize()` reads the current process's thread count,
 panicking (with a message naming the problem and fix) unless it is exactly
 1, or if it cannot be determined, then calls
 `unsafe { daemonize_unchecked(config) }`. A count other than 1 — including
@@ -309,6 +312,10 @@ is unavailable (or when the caller manages the single-threaded contract).
 Takes `&DaemonConfig`, calls `validate()` internally, then performs the
 daemonization sequence. Returns `Ok(DaemonContext)` in the grandchild
 on success (or in the current process when `foreground` is true).
+If `close_fds(true)` is configured, the caller must ensure no live Rust owner,
+borrow, or other code can use a descriptor the sweep closes in the daemon or
+in the foreground caller, including on failure. This also applies to
+`daemonize_with_unchecked()`.
 
 In foreground mode, the function skips both forks, `setsid`, and the
 notification pipe. All other steps (umask, chdir, redirect, signal
@@ -826,7 +833,8 @@ temporarily override umask.
 
 ### Fd closing
 
-When `close_fds` is true (the default), close every open fd except
+The Rust configuration defaults `close_fds` to `false`. The CLI explicitly
+sets it to `true`. When `close_fds` is true, close every open fd except
 0-2, the lockfile fd (from step 7, identified via
 `AsRawFd::as_raw_fd()` on the `Flock`), the notification pipe write
 fd, a standalone pidfile's fd and step 12's stream files (R163), and
@@ -852,9 +860,8 @@ When `close_fds` is false, this step is skipped entirely.
 > when the fallback closes unopened fds; `EIO` on an inherited fd is
 > not actionable.
 >
-> Setting `close_fds` to false is useful in foreground mode where the
-> caller is running under a supervisor (systemd, launchd) that passes
-> file descriptors the daemon needs to keep.
+> The library default also keeps file descriptors passed by a supervisor
+> such as systemd or launchd.
 
 ---
 
@@ -1203,7 +1210,7 @@ verification points.
 
 - R1. `DaemonConfig::new()` == `Default::default()`.
 - R2. Default: chdir `/`, umask 0, options `None`, append `false`,
-  foreground `false`, close_fds `true`, env empty.
+  foreground `false`, close_fds `false`, env empty.
 - R3. `.env()` accumulates; other builders are setters.
 - R4. Daemon runs in a new session (SID differs from caller's).
 - R5. Daemon is not the session leader (PID != SID).
@@ -1296,7 +1303,8 @@ verification points.
 - R66. Foreground mode: daemon runs in current process (no fork).
 - R67. Foreground mode: `notify_parent()` is a no-op.
 - R68. Foreground mode: all non-fork steps still execute.
-- R69. `close_fds` false: inherited fds are not closed.
+- R69. Rust starts preserve inherited fds by default. The checked entry
+  points refuse `close_fds(true)`. The CLI requests the sweep.
 - R70. Group switching sets GID independently from user's primary GID.
 - R71. The CLI's daemonize call chowns configured paths and switches
   identity when user or group is configured.

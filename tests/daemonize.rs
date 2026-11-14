@@ -17,6 +17,27 @@ use std::thread;
 
 use blivet::DaemonConfig;
 
+// Covers: R69
+#[test]
+fn checked_entry_points_refuse_a_requested_descriptor_sweep() {
+    let mut config = DaemonConfig::new();
+    config.foreground(true).close_fds(true);
+
+    let error = blivet::daemonize(&config).unwrap_err();
+    assert!(matches!(
+        error.kind(),
+        blivet::ErrorKind::ValidationError(_)
+    ));
+    assert!(error.to_string().contains("daemonize_unchecked"));
+
+    let error = blivet::daemonize_with::<()>(&config, || panic!("init ran")).unwrap_err();
+    assert!(matches!(
+        error.kind(),
+        blivet::ErrorKind::ValidationError(_)
+    ));
+    assert!(error.to_string().contains("daemonize_with_unchecked"));
+}
+
 // Covers: R45
 #[test]
 fn daemonize_panics_when_not_single_threaded() {

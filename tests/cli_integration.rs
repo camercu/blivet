@@ -8,6 +8,36 @@ fn daemonize_cmd() -> Command {
     Command::new(daemonize_bin())
 }
 
+// Covers: R69
+#[test]
+fn cli_closes_inherited_descriptors_before_exec() {
+    let run = |command: &mut Command| {
+        command
+            .args(["sh", "-c", "if (: <&9) 2>/dev/null; then exit 17; fi"])
+            .status()
+            .unwrap()
+    };
+    let mut control = Command::new("sh");
+    control.args(["-c", "exec 9</dev/null && exec \"$@\"", "sh"]);
+    assert_eq!(
+        run(&mut control).code(),
+        Some(17),
+        "fd 9 did not survive exec"
+    );
+
+    let mut daemon = Command::new("sh");
+    daemon
+        .args(["-c", "exec 9</dev/null && exec \"$@\"", "sh"])
+        .arg(daemonize_bin())
+        .args(["--foreground", "--"]);
+    let status = run(&mut daemon);
+
+    assert!(
+        status.success(),
+        "fd 9 reached the launched program: {status}"
+    );
+}
+
 // Covers: R4, R5, R6, R17, R22, R50
 #[test]
 fn happy_path_daemon_is_orphaned_and_in_new_session() {

@@ -94,6 +94,13 @@
 //! see [`stdout`](DaemonConfig::stdout) / [`stderr`](DaemonConfig::stderr) /
 //! [`chdir`](DaemonConfig::chdir) to change them.
 //!
+//! # Inherited file descriptors
+//!
+//! The Rust library preserves inherited descriptors numbered 3 and above by
+//! default. The `daemonize` CLI closes them before exec. In Rust, request a
+//! sweep with [`DaemonConfig::close_fds`] and use an unchecked entry point
+//! only if you can uphold its descriptor ownership contract.
+//!
 //! # Signals
 //!
 //! Daemonization resets every signal disposition to its default and clears
@@ -248,6 +255,10 @@ use forker::RealForker;
 /// undefined behavior. Call before spawning threads, async runtimes,
 /// or libraries with background threads. See [Threads and async
 /// runtimes](crate#threads-and-async-runtimes) for the full lifecycle.
+/// If `close_fds(true)` is configured, descriptors closed by the sweep must
+/// have no live Rust owner or borrower. The daemon must never use them after
+/// the sweep. This includes `init` captures, destructors, and the caller on
+/// foreground failure.
 ///
 /// # Errors
 ///
@@ -265,14 +276,14 @@ use forker::RealForker;
 #[allow(unsafe_code)]
 pub unsafe fn daemonize_unchecked(config: &DaemonConfig) -> Result<DaemonContext, DaemonizeError> {
     config.validate()?;
-    // SAFETY: this `unsafe fn`'s own contract requires single-threadedness.
+    // SAFETY: the caller provides single-threadedness and descriptor ownership.
     unsafe { sequence::daemonize_inner(config, &mut RealForker) }
 }
 
 /// [`daemonize_unchecked`], running privileged `init` inside the sequence.
 ///
-/// `init` runs in the daemon process after the lock is taken and inherited
-/// descriptors are closed, while the process still has the privileges it
+/// `init` runs in the daemon process after the lock and any requested
+/// descriptor sweep, while the process still has the privileges it
 /// started with. Its value comes back beside the [`DaemonContext`]. See
 /// [`daemonize_with`], the checked form.
 ///
@@ -293,7 +304,7 @@ pub unsafe fn daemonize_with_unchecked<T>(
     init: impl FnOnce() -> Result<T, DaemonizeError>,
 ) -> Result<(DaemonContext, T), DaemonizeError> {
     config.validate()?;
-    // SAFETY: this `unsafe fn`'s own contract requires single-threadedness.
+    // SAFETY: the caller provides single-threadedness and descriptor ownership.
     unsafe { sequence::daemonize_inner_with(config, &mut RealForker, init) }
 }
 
@@ -303,6 +314,7 @@ pub unsafe fn daemonize_with_unchecked<T>(
 /// running, then calls [`daemonize_unchecked`]. This upholds the
 /// single-threaded contract for you, so no `unsafe` block is needed, and is the
 /// recommended entry point.
+/// Inherited descriptors numbered 3 and above stay open.
 ///
 /// # Platform support
 ///
@@ -316,7 +328,8 @@ pub unsafe fn daemonize_with_unchecked<T>(
 /// # Errors
 ///
 /// As [`daemonize_unchecked`]: `DaemonizeError` on validation failure or any
-/// syscall error during the daemonization sequence.
+/// syscall error during the daemonization sequence. A request for
+/// `close_fds(true)` returns a validation error before changing process state.
 ///
 /// # Panics
 ///
@@ -325,10 +338,11 @@ pub unsafe fn daemonize_with_unchecked<T>(
 #[cfg(unix)]
 #[cfg(blivet_thread_count)]
 pub fn daemonize(config: &DaemonConfig) -> Result<DaemonContext, DaemonizeError> {
+    reject_fd_sweep(config, "daemonize_unchecked")?;
     thread_count::assert_single_threaded("daemonize");
     #[allow(unsafe_code)]
-    // SAFETY: verified single-threaded above, and there is no init to start a
-    // thread before the identity switch.
+    // SAFETY: verified single-threaded with the sweep disabled. There is no
+    // init to start a thread before the identity switch.
     unsafe {
         daemonize_unchecked(config)
     }
@@ -341,7 +355,8 @@ pub fn daemonize(config: &DaemonConfig) -> Result<DaemonContext, DaemonizeError>
 /// opening root-only files, setting rlimits. `init` runs in the daemon process after
 /// the pidfile lock is taken, so a second instance fails with
 /// [`LockConflict`](ErrorKind::LockConflict) before its `init` runs. It
-/// runs after inherited descriptors are closed, so what it opens stays open.
+/// can return open descriptors, and inherited descriptors numbered 3 and
+/// above stay open.
 /// It must not close descriptors it did not open: the sequence holds some to
 /// finish the start, or to undo it if the start fails.
 /// Whatever it returns comes back beside the [`DaemonContext`].
@@ -377,6 +392,8 @@ pub fn daemonize(config: &DaemonConfig) -> Result<DaemonContext, DaemonizeError>
 /// As [`daemonize_with_unchecked`], and
 /// [`InitLeftThreads`](ErrorKind::InitLeftThreads) (exit 70) when a user
 /// switch is configured and `init` returns with threads still running.
+/// A request for `close_fds(true)` returns a validation error before `init`
+/// runs or any process state changes.
 ///
 /// # Panics
 ///
@@ -387,13 +404,24 @@ pub fn daemonize_with<T>(
     config: &DaemonConfig,
     init: impl FnOnce() -> Result<T, DaemonizeError>,
 ) -> Result<(DaemonContext, T), DaemonizeError> {
+    reject_fd_sweep(config, "daemonize_with_unchecked")?;
     thread_count::assert_single_threaded("daemonize_with");
     #[allow(unsafe_code)]
-    // SAFETY: verified single-threaded above, and `checked_init` verifies it
-    // again after init, before an identity switch to a user calls `setenv`.
+    // SAFETY: verified single-threaded with the sweep disabled. `checked_init`
+    // checks again before an identity switch to a user calls `setenv`.
     unsafe {
         daemonize_with_unchecked(config, thread_count::checked_init(config, init))
     }
+}
+
+#[cfg(all(unix, blivet_thread_count))]
+fn reject_fd_sweep(config: &DaemonConfig, unchecked: &str) -> Result<(), ErrorKind> {
+    if config.close_fds {
+        return Err(ErrorKind::ValidationError(format!(
+            "close_fds(true) requires unsafe {unchecked}; use close_fds(false) to preserve inherited descriptors"
+        )));
+    }
+    Ok(())
 }
 
 /// Stub for targets where the thread count cannot be queried. See the

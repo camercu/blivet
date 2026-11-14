@@ -79,7 +79,7 @@ impl Default for DaemonConfig {
             user: None,
             group: None,
             foreground: false,
-            close_fds: true,
+            close_fds: false,
             cleanup_on_drop: true,
             chown_paths: true,
             env: Vec::new(),
@@ -243,11 +243,12 @@ impl DaemonConfig {
         self
     }
 
-    /// Sets whether to close inherited file descriptors. Default: `true`.
+    /// Requests closure of inherited file descriptors numbered 3 and above.
+    /// Default: `false`.
     ///
-    /// When `false`, file descriptors 3+ are left open. Useful in
-    /// foreground mode when running under a supervisor that passes
-    /// file descriptors.
+    /// With `true`, the checked entry points return a validation error.
+    /// To sweep descriptors, use [`crate::daemonize_unchecked`] or
+    /// [`crate::daemonize_with_unchecked`] and uphold its safety contract.
     pub fn close_fds(&mut self, close_fds: bool) -> &mut Self {
         self.close_fds = close_fds;
         self
@@ -609,7 +610,7 @@ mod tests {
         assert_eq!(config.user, None);
         assert_eq!(config.group, None);
         assert!(!config.foreground);
-        assert!(config.close_fds);
+        assert!(!config.close_fds);
         assert!(config.chown_paths);
         assert!(config.env.is_empty());
     }
@@ -1380,6 +1381,8 @@ mod tests {
     #[test]
     fn close_fds_builder_sets_field() {
         let mut config = DaemonConfig::new();
+        config.close_fds(true);
+        assert!(config.close_fds);
         config.close_fds(false);
         assert!(!config.close_fds);
     }

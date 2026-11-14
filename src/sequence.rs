@@ -24,7 +24,8 @@ use crate::{DaemonConfig, DaemonContext, DaemonizeError, ErrorKind, signals, ste
 /// establishes this, and the public
 /// [`daemonize_unchecked`](crate::daemonize_unchecked) forwards the contract
 /// to its caller. (The test `NullForker` does not fork, so test calls are
-/// sound.)
+/// sound for the fork.) If `close_fds` is enabled, the caller must uphold
+/// [`crate::daemonize_unchecked`]'s descriptor ownership contract.
 #[allow(unsafe_code)]
 pub(crate) unsafe fn daemonize_inner(
     config: &DaemonConfig,
@@ -117,7 +118,7 @@ pub(crate) unsafe fn daemonize_inner_with<T>(
 
     // Steps 4–18 report failures as one Result. A daemon cannot return to the
     // caller, so its error goes to the launcher, and the daemon exits.
-    // SAFETY: this function's own contract requires a single thread.
+    // SAFETY: the caller provides single-threadedness and descriptor ownership.
     let result = unsafe { run_post_fork(config, &mut pipe_wr, init) };
     match result {
         Ok(done) => Ok(done),
@@ -152,7 +153,8 @@ fn panicked(payload: &(dyn std::any::Any + Send)) -> ErrorKind {
 /// # Safety
 ///
 /// No other thread may be running: step 17 calls `setenv` when the identity
-/// switch sets a user.
+/// switch sets a user. If `close_fds` is enabled, no live owner or borrower
+/// may use a descriptor closed by the sweep.
 #[allow(unsafe_code)]
 unsafe fn run_post_fork<T>(
     config: &DaemonConfig,
@@ -275,7 +277,8 @@ unsafe fn run_steps<T>(
     if config.close_fds {
         let pipe = pipe_wr.as_ref().map(|wr| wr.as_fd().as_raw_fd());
         let spared = steps::spared_fds(files, ledger.held_fds(), pipe);
-        steps::close_inherited_fds(&spared)?;
+        // SAFETY: the sequence's caller upholds the sweep's ownership contract.
+        unsafe { steps::close_inherited_fds(&spared) }?;
     }
 
     // Step 14: Resolve the target identity before init, so a user or group
@@ -3145,27 +3148,26 @@ mod tests {
 
     // Covers: R69, R122
     #[test]
-    #[allow(clippy::disallowed_methods)] // a test pipe or file, not the channel: SIGPIPE cannot hit it
-    fn close_fds_false_preserves_fds() {
+    #[allow(unsafe_code)]
+    fn default_config_preserves_fds() {
+        use std::os::fd::IntoRawFd;
+
         if !isolated() {
             return;
         }
         let (rd, wr) = crate::test_support::make_pipe();
+        let pipe = [rd.into_raw_fd(), wr.into_raw_fd()];
 
-        let mut config = DaemonConfig::new();
-        config.close_fds(false);
+        let config = DaemonConfig::new();
         let mut forker = NullForker::both_child();
         let _ctx = run_inner(&config, &mut forker).unwrap();
 
-        assert!(
-            nix::unistd::write(&wr, b"alive").is_ok(),
-            "write fd should still be open with close_fds=false"
-        );
-        let mut buf = [0u8; 5];
-        assert!(
-            nix::unistd::read(&rd, &mut buf).is_ok(),
-            "read fd should still be open with close_fds=false"
-        );
+        for fd in pipe {
+            // SAFETY: F_GETFD accepts a raw descriptor, including a closed one.
+            let flags = unsafe { libc::fcntl(fd, libc::F_GETFD) };
+            assert_ne!(flags, -1, "the default config should preserve fd {fd}");
+            crate::sys::raw_close(fd);
+        }
     }
 
     // Covers: R120

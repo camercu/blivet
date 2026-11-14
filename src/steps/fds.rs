@@ -86,7 +86,11 @@ pub(crate) fn list_open_fds() -> Option<Vec<i32>> {
 ///
 /// Returns [`SystemError`](ErrorKind::SystemError) if the fallback path's
 /// `getrlimit` fails; the fd-listing path is infallible.
-pub(crate) fn close_inherited_fds(skip_fds: &[i32]) -> Result<(), ErrorKind> {
+///
+/// # Safety
+/// No live owner or borrower may refer to a descriptor this closes.
+#[allow(unsafe_code)]
+pub(crate) unsafe fn close_inherited_fds(skip_fds: &[i32]) -> Result<(), ErrorKind> {
     #[cfg(test)]
     crate::test_support::assert_isolated("close_inherited_fds");
     if let Some(open_fds) = list_open_fds() {
@@ -107,7 +111,7 @@ pub(crate) fn close_inherited_fds(skip_fds: &[i32]) -> Result<(), ErrorKind> {
 #[cfg(test)]
 mod tests {
 
-    use std::os::fd::AsRawFd;
+    use std::os::fd::{AsRawFd, IntoRawFd};
 
     use super::*;
 
@@ -219,6 +223,7 @@ mod tests {
     ///
     /// Closes fds process-wide, so only an isolated subprocess may call it.
     #[allow(clippy::disallowed_methods)] // a test pipe or file, not the channel: SIGPIPE cannot hit it
+    #[allow(unsafe_code)]
     fn assert_closes_all_but_skipped() {
         let (rd, wr) = crate::test_support::make_pipe();
         // A second pipe deliberately left out of the skip list: it must be
@@ -226,16 +231,17 @@ mod tests {
         // original test asserting only preservation, never closure).
         let (victim_rd, victim_wr) = crate::test_support::make_pipe();
         drop(victim_rd);
-        close_inherited_fds(&[rd.as_raw_fd(), wr.as_raw_fd()]).unwrap();
+        let victim = victim_wr.into_raw_fd();
+        // SAFETY: the two live pipe owners are spared. The victim is unowned.
+        unsafe { close_inherited_fds(&[rd.as_raw_fd(), wr.as_raw_fd()]) }.unwrap();
         // Our pipe fds should still be open
         assert!(nix::unistd::write(&wr, b"ok").is_ok());
         // The non-skipped fd must be gone.
+        // SAFETY: F_GETFD accepts a raw descriptor, including a closed one.
+        let flags = unsafe { libc::fcntl(victim, libc::F_GETFD) };
         assert_eq!(
-            nix::unistd::write(&victim_wr, b"x"),
-            Err(nix::errno::Errno::EBADF),
-            "a non-skipped fd must be closed"
+            nix::errno::Errno::result(flags),
+            Err(nix::errno::Errno::EBADF)
         );
-        // close_inherited_fds already closed it; don't double-close on drop.
-        std::mem::forget(victim_wr);
     }
 }

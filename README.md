@@ -101,10 +101,10 @@ build from 24 crates to 11; `cargo install blivet` is unaffected either way.
 The minimal example above writes a locked pidfile, so a second instance fails
 with `LockConflict` (exit 69) instead of overwriting it. Call `lockfile()` to
 lock a separate path, or `no_lockfile()` to write the pidfile unlocked. Both
-paths must open as regular files. The other defaults match `daemonize(1)`.
-Stdout and stderr go to `/dev/null`, the
-working directory is `/`, and inherited fds are closed. Use absolute paths, and
-redirect any output you want to keep. A fuller setup:
+paths must open as regular files. Stdout and stderr go to `/dev/null`, the
+working directory is `/`, and inherited descriptors numbered 3 and above stay
+open. Use absolute paths and redirect any output you want to keep. A fuller
+setup:
 
 ```rust,no_run
 use blivet::{daemonize, DaemonConfig};
@@ -164,7 +164,7 @@ applying all other setup (umask, chdir, signal reset, …). Stdout/stderr stay
 inherited unless explicitly redirected with `.stdout()`/`.stderr()`:
 
 ```rust,ignore
-config.foreground(true).close_fds(false); // keep supervisor-passed fds
+config.foreground(true);
 ```
 
 > See [`examples/echo_server.rs`](examples/echo_server.rs) for a complete,
@@ -190,6 +190,12 @@ second check is skipped. The `unsafe` forms `daemonize_unchecked()` and
 callers who manage the contract themselves. They are also the only entry points
 on a target where the thread count can't be read (see
 [Platform support](#platform-support)).
+
+The `daemonize` CLI closes inherited descriptors numbered 3 and above before
+exec. Rust callers that need the same sweep must set `close_fds(true)` and use
+an `unsafe` entry point. The caller must ensure that no live Rust handle or
+other code in the daemon can use a descriptor the sweep closes. The checked
+entry points return a validation error for this setting.
 
 ## API reference
 

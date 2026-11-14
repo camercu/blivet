@@ -138,7 +138,7 @@ fn main() -> ExitCode {
     if let Some(ref g) = args.group {
         config.group(g);
     }
-    config.foreground(args.foreground);
+    config.foreground(args.foreground).close_fds(true);
 
     // Before the daemon leaves the caller's directory.
     let program = resolve_program(&args.program[0]);
@@ -199,8 +199,8 @@ fn main() -> ExitCode {
 
     // Daemonize, switching to the configured user and group before it returns
     // (and chowning the pidfile, lockfile, and logs to them first).
-    // SAFETY: single-threaded here (no threads spawned before this point); use
-    // the unchecked form so the CLI stays portable across all Unix targets.
+    // SAFETY: the CLI runs on its initial thread and owns no descriptors
+    // outside stdio. It can sweep descriptors inherited from its launcher.
     #[allow(unsafe_code)]
     let mut ctx = match unsafe { blivet::daemonize_unchecked(&config) } {
         Ok(ctx) => ctx,

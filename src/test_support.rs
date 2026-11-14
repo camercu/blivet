@@ -744,7 +744,8 @@ mod tests {
                 ))
             }),
             ("close_inherited_fds", || {
-                drop(steps::close_inherited_fds(&[]))
+                // SAFETY: this child owns no descriptors outside stdio.
+                drop(unsafe { steps::close_inherited_fds(&[]) })
             }),
             ("redirect_to_devnull", || {
                 drop(steps::redirect_to_devnull(
