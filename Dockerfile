@@ -13,6 +13,10 @@ RUN cargo install --locked cargo-mutants --version "${CARGO_MUTANTS_VERSION}"
 
 FROM rust:${RUST_VERSION}-slim-bookworm AS test
 
+# The base image sets RUST_VERSION to the exact preinstalled release.
+# Keep that compiler selected after COPY brings in rust-toolchain.toml.
+ENV RUSTUP_TOOLCHAIN=${RUST_VERSION}
+
 # Install tools used by integration test helpers
 RUN apt-get update && apt-get install -y --no-install-recommends \
     lsof procps curl ca-certificates \
@@ -55,8 +59,9 @@ RUN mkdir src && echo '' > src/lib.rs && echo 'fn main() {}' > src/main.rs \
 # Copy full source
 COPY . .
 
-# Build tests (this layer is cached as long as source doesn't change)
-RUN cargo build --locked --tests
+# Check the selected compiler from the checkout before building the suite.
+RUN rustc --version && test "$(rustc --version | cut -d ' ' -f 2)" = "$RUST_VERSION" \
+    && cargo build --locked --tests
 
 # One name, not a line of flags. The tier's preconditions — root, and every
 # ignored test actually requested — are asserted inside it, next to the flags
