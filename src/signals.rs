@@ -7,6 +7,8 @@
 
 #![allow(unsafe_code)]
 
+use std::sync::atomic::{AtomicPtr, Ordering};
+
 use crate::error::{ChangedState, ErrorKind, RestoreFailure};
 use crate::file_identity::FileId;
 use crate::steps::{Ledger, Rollback, Saved};
@@ -171,14 +173,20 @@ struct CleanupTarget {
     id: FileId,
 }
 
-/// What the async-signal-safe cleanup handler removes.
+/// Pidfile targets indexed by signal number. Signal 0 is unused. The
+/// supported platforms' signal numbers, including the Linux and Android
+/// real-time range, fit through 64.
 ///
 /// Set by [`install_pidfile_cleanup_signals`] to a leaked [`CleanupTarget`]
 /// that lives for the rest of the process, so the handler can read it without
 /// touching freed memory. One pointer carries path and identity together, so
 /// the handler never pairs one install's path with another's identity.
-static CLEANUP_PIDFILE: std::sync::atomic::AtomicPtr<CleanupTarget> =
-    std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
+static CLEANUP_TARGETS: [AtomicPtr<CleanupTarget>; 65] =
+    [const { AtomicPtr::new(std::ptr::null_mut()) }; 65];
+
+fn cleanup_target_slot(signum: i32) -> Option<&'static AtomicPtr<CleanupTarget>> {
+    CLEANUP_TARGETS.get(usize::try_from(signum).ok()?)
+}
 
 /// Async-signal-safe handler that removes the pidfile, then re-raises the
 /// signal so the default action (process termination) still runs.
@@ -187,9 +195,9 @@ static CLEANUP_PIDFILE: std::sync::atomic::AtomicPtr<CleanupTarget> =
 /// wrote: `lstat` must report its identity. A file put there since, or a
 /// symlink, stays.
 pub(crate) extern "C" fn pidfile_cleanup_handler(signum: i32) {
-    use std::sync::atomic::Ordering;
-
-    let ptr = CLEANUP_PIDFILE.load(Ordering::Acquire);
+    let ptr = cleanup_target_slot(signum).map_or(std::ptr::null_mut(), |target| {
+        target.load(Ordering::Acquire)
+    });
     // SAFETY: `ptr` is null or a `CleanupTarget` leaked in
     // `install_pidfile_cleanup_signals` (never freed), so it stays valid for
     // the life of the process.
@@ -295,7 +303,6 @@ pub(crate) fn install_pidfile_cleanup_signals(
     id: FileId,
     signals: &[i32],
 ) -> std::io::Result<()> {
-    use std::sync::atomic::Ordering;
     #[cfg(test)]
     crate::test_support::assert_isolated("install_pidfile_cleanup_signals");
 
@@ -309,7 +316,7 @@ pub(crate) fn install_pidfile_cleanup_signals(
     // names the signal.
     let ours = pidfile_cleanup_handler as extern "C" fn(i32) as usize;
     for &sig in signals {
-        if !may_clean_up_on(sig) {
+        if !may_clean_up_on(sig) || cleanup_target_slot(sig).is_none() {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
                 format!(
@@ -329,27 +336,21 @@ pub(crate) fn install_pidfile_cleanup_signals(
     // Leak a stable copy of the path. Repeated installs leak the prior copy,
     // a small bounded cost for a rarely-repeated setup call.
     //
-    // The path is published *before* the install loop so that in the common
-    // single-call case a term signal arriving mid-setup still unlinks the
-    // intended pidfile (the whole point of the feature). The unavoidable cost:
-    // between this store and full install, a still-live prior handler would
-    // unlink the new path. That install-loop window is inherent to non-atomic
-    // multi-`sigaction` setup and cannot be closed without weakening the common
-    // path (publishing last would leave the pidfile if a term signal lands in
-    // the post-install/pre-publish gap).
     let leaked = Box::into_raw(Box::new(CleanupTarget {
         path: pidfile.to_owned(),
         id,
     }));
-    CLEANUP_PIDFILE.store(leaked, Ordering::Release);
-
     for &sig in signals {
+        let target = cleanup_target_slot(sig).expect("validated signal number");
+        // Publish this signal's target before its handler can run.
+        let previous = target.swap(leaked, Ordering::AcqRel);
         let sa = new_sigaction(ours, libc::SA_RESETHAND);
         // SAFETY: `sa` installs pidfile_cleanup_handler, which calls only
         // async-signal-safe functions.
         let ret = unsafe { libc::sigaction(sig, &sa, std::ptr::null_mut()) };
         if ret != 0 {
             let err = std::io::Error::last_os_error();
+            let _ = target.compare_exchange(leaked, previous, Ordering::AcqRel, Ordering::Acquire);
             return Err(std::io::Error::new(
                 err.kind(),
                 format!("signal {sig}: {err}"),
@@ -579,7 +580,9 @@ mod tests {
             &[libc::SIGUSR2],
         )
         .expect("SIGUSR2 install should succeed");
-        let prior_ptr = CLEANUP_PIDFILE.load(Ordering::Acquire);
+        let target = |sig| cleanup_target_slot(sig).unwrap().load(Ordering::Acquire);
+        let prior_usr1_target = target(libc::SIGUSR1);
+        let prior_usr2_target = target(libc::SIGUSR2);
         let prior_usr1 = current_disposition(libc::SIGUSR1);
 
         install_pidfile_cleanup_signals(
@@ -592,9 +595,10 @@ mod tests {
         assert_eq!(
             (
                 current_disposition(libc::SIGUSR1),
-                CLEANUP_PIDFILE.load(Ordering::Acquire)
+                target(libc::SIGUSR1),
+                target(libc::SIGUSR2)
             ),
-            (prior_usr1, prior_ptr),
+            (prior_usr1, prior_usr1_target, prior_usr2_target),
             "a refused slice changed SIGUSR1's disposition or the pidfile path"
         );
     }

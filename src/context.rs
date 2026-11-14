@@ -264,7 +264,8 @@ impl DaemonContext {
     /// graceful shutdown, run your own signal loop instead and let this context
     /// drop, or call [`cleanup`](Self::cleanup) — see the
     /// [README](https://github.com/camercu/blivet#pidfile-cleanup-on-signals).
-    /// A handler this method installed earlier may be replaced.
+    /// Registering a signal again replaces its pidfile target. Registrations
+    /// for other signals keep their targets.
     ///
     /// Opt-in, and **library-only**: it has no effect for the `daemonize` CLI,
     /// whose `exec` of the target program resets all custom handlers to their
@@ -1159,6 +1160,35 @@ mod tests {
             |ctx| ctx.cleanup_on_signals(&[libc::SIGTERM]).unwrap(),
             nix::sys::signal::Signal::SIGTERM,
         );
+    }
+
+    // Covers: R72, R129
+    #[test]
+    fn cleanup_on_signals_keeps_disjoint_registrations() {
+        use std::os::unix::process::ExitStatusExt;
+
+        let setup = || {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().to_owned();
+            (dir, path)
+        };
+        let (_dir, path, output) = crate::test_support::isolated_output_with(setup, |path| {
+            let path = std::path::PathBuf::from(path);
+            let first = path.join("first.pid");
+            let second = path.join("second.pid");
+            std::fs::write(&first, "123").unwrap();
+            std::fs::write(&second, "123").unwrap();
+            let first = ctx(&pidfile_config(first), None, None);
+            let second = ctx(&pidfile_config(second), None, None);
+            first.cleanup_on_signals(&[libc::SIGUSR1]).unwrap();
+            second.cleanup_on_signals(&[libc::SIGUSR2]).unwrap();
+            nix::sys::signal::raise(nix::sys::signal::Signal::SIGUSR1).unwrap();
+            unreachable!("the re-raised SIGUSR1 should terminate the child");
+        });
+
+        assert_eq!(output.status.signal(), Some(libc::SIGUSR1));
+        assert!(!path.join("first.pid").exists());
+        assert!(path.join("second.pid").exists());
     }
 
     // The wrapper's whole value is that a caller names no signal constants, so

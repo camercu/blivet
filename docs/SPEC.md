@@ -1163,7 +1163,8 @@ continues; (2) `daemonize_with()` with privileged `init` →
   pidfile; `ValidationError` on a NUL path, a signal outside the
   allowlist (R151, which also covers uncatchable and invalid signals),
   or a signal that already has a handler or is ignored (R149).
-  A refused slice changes nothing (R129).
+  A refused slice changes nothing (R129). Each signal keeps the pidfile
+  target from its own registration.
 - `set_cleanup_on_drop()`: runtime override for cleanup-on-drop.
 - `DaemonContext`: drop releases lock, writes failure to pipe if
   `notify_parent()` was not called, removes pidfile if
