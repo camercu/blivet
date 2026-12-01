@@ -10,8 +10,8 @@ name: Audit
 # definition of the supply-chain gate and cargo-deny is the pinned version.
 on:
   schedule:
-    # Daily, off the top of the hour to miss the scheduler's queue.
-    - cron: "17 6 * * *"
+    # Weekly on Monday, off the top of the hour to miss the scheduler's queue.
+    - cron: "17 6 * * 1"
   workflow_dispatch:
 
 permissions:
