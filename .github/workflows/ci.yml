@@ -78,36 +78,6 @@ jobs:
   # release checklist item (docs/RELEASE-1.0.md). In the privileged container,
   # as root with the ignored tests: on an unprivileged runner the root tests
   # skip, and every mutant in root-only code would survive.
-  mutants:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: taiki-e/install-action@just
-      - name: Mutation-test the change
-        env:
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-          PUSH_BEFORE: ${{ github.event.before }}
-        # A branch's first push reports an all-zero `before`, and a force-push
-        # one that is no longer in the fetched history; test the last commit
-        # alone then.
-        run: |
-          if [ -n "$PR_BASE" ]; then
-            base="$PR_BASE"
-          elif [ "$PUSH_BEFORE" = "0000000000000000000000000000000000000000" ] \
-              || ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
-            base=HEAD~1
-          else
-            base="$PUSH_BEFORE"
-          fi
-          just mutants-docker "$base"
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: mutants-out
-          path: mutants.out
-
   docker-test:
     runs-on: ubuntu-latest
     steps:

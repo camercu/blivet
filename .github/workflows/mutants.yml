@@ -1,0 +1,37 @@
+name: Mutants
+
+# On a pull request: mutation-test the code the PR changes. A full sweep
+# runs only on demand, from the Actions tab or `gh workflow run
+# mutants.yml`. It also finds a survivor made by weakening a test, which
+# no diff shows. Both run in the privileged container (`mutants-docker`).
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_LOCKED: --locked
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  mutants:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: taiki-e/install-action@just
+      - name: Mutation-test the change
+        env:
+          # Empty on demand: mutants-docker then sweeps the whole crate.
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+        run: just mutants-docker "$BASE"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mutants-out
+          path: mutants.out
