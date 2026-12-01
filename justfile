@@ -17,7 +17,7 @@ locked := env("CARGO_LOCKED", "")
 # stay on plain cargo.
 cargo := env("RTK_CARGO", "cargo")
 
-# Set up development environment (pre-commit hooks, node deps)
+# Set up development environment (pre-commit hooks)
 setup:
     ./scripts/setup-dev.sh
 
@@ -406,8 +406,8 @@ semver-checks-toolchain:
     rustup toolchain install {{semver_checks_toolchain}} --profile minimal
 
 # Fail if the API change since the latest crates.io release needs a bigger
-# version bump than Cargo.toml's version makes. The release runs this after
-# semantic-release writes the new version, before publishing.
+# version bump than Cargo.toml's version makes. The release workflow's
+# prepare job runs this on the bump commit, before the tag is pushed.
 semver-checks:
     RUSTUP_TOOLCHAIN={{semver_checks_toolchain}} cargo semver-checks check-release
 
@@ -459,7 +459,7 @@ package-test:
     # vanished would otherwise report success having proven nothing.
     sh "$root/scripts/assert-tests-ran.sh" cargo test --locked --lib
 
-# Run CI's Rust checks and tests, the fast tier (no Docker, no node checks)
+# Run CI's Rust checks and tests, the fast tier (no Docker, no release checks)
 ci: check test
 
 # Agent-facing CI: same steps as `ci`, but routes the compile-heavy recipes
@@ -468,31 +468,85 @@ ci: check test
 ci-rtk:
     RTK_CARGO="rtk cargo" just ci
 
-# Run the full CI suite including both container tiers and the node checks
-ci-full: check lint-text test package-test docker-test termux-test node-deps check-attribution check-release-config
-
-# Install the node packages check-release-config imports, as CI's jobs do.
-[private]
-node-deps:
-    npm ci
+# Run the full CI suite including both container tiers and the release checks
+ci-full: check lint-text test package-test docker-test termux-test check-attribution test-release
 
 # Tests the attribution pattern, then rejects agent attribution anywhere in
 # history. Needs full history: the scan refuses a shallow clone.
 check-attribution:
-    node --test scripts/agent-attribution.test.mjs
-    node scripts/check-agent-attribution.mjs
+    sh scripts/test-agent-attribution.sh
+    sh scripts/agent-attribution.sh history
 
-# Checks that .releaserc.json's plugins still pick the right release type and
-# render commits into the notes. A preset/plugin major mismatch otherwise
-# publishes with an empty changelog and GitHub release body.
-check-release-config:
-    node scripts/check-release-config.mjs
-
-# Run semantic-release (used by release workflow)
+# Bump the version from the commits since the last tag, commit it with the
+# changelog, and tag it. Pushes and publishes nothing:
+# .github/workflows/release.yml runs this once after a successful CI run on
+# main, then checks the result (`cargo publish --dry-run` and
+# `semver-checks`) and pushes and publishes it in later jobs. cocogitto
+# reads cog.toml and calls
+# `set-version` before its bump commit. When no commit since the last tag
+# needs a release, this leaves HEAD alone and exits 0.
+#
+# Two cases where `cog bump --auto` alone is wrong, both pinned by
+# `just test-release`:
+# - Before 1.0.0 it bumps a breaking change by the commit's type, so `fix!`
+#   gives a patch release and `refactor!` gives none. A breaking change must
+#   bump the minor version.
+# - With no tag it starts from 0.0.0 and would lower the Cargo.toml version.
+#   The last tag must therefore match Cargo.toml before any bump.
 release:
-    npm ci
-    just check-release-config
-    # On the checkout semantic-release is about to release, which on a
-    # workflow_run is the latest main, not necessarily the commit CI passed.
-    node scripts/check-agent-attribution.mjs
-    npx semantic-release
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cargo_version=$(sed -nE '/^\[package\]/,/^\[/ s/^version = "(.*)"/\1/p' Cargo.toml)
+    last_tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)
+    if [ "$last_tag" != "v${cargo_version}" ]; then
+        echo "release: last tag '${last_tag:-none}' does not match Cargo.toml version ${cargo_version}" >&2
+        echo "  hint: tag the commit that set this version as v${cargo_version}" >&2
+        exit 1
+    fi
+    # A tag on HEAD itself, such as one set by hand, leaves nothing to
+    # release. cog would read an empty range as the tagged commit alone.
+    if [ -z "$(git rev-list "${last_tag}..HEAD")" ]; then
+        echo "release: no commits since ${last_tag}"
+        exit 0
+    fi
+    # Release only when the published crate changed: a range that touches
+    # no packaged file releases nothing, whatever its commit types. Once a
+    # packaged file changed, every commit type in the range counts toward
+    # the bump. Files cargo generates for the package (such as
+    # Cargo.toml.orig) do not exist here and are skipped. The list goes
+    # into a variable first, so a failing `cargo package` stops the
+    # recipe instead of leaving an empty list that matches every file.
+    list=$(cargo package --list --allow-dirty --quiet)
+    packaged=()
+    while IFS= read -r f; do
+        if [ -e "$f" ]; then packaged+=("$f"); fi
+    done <<<"$list"
+    if git diff --quiet "$last_tag" HEAD -- "${packaged[@]}"; then
+        echo "release: no packaged file changed since ${last_tag}"
+        exit 0
+    fi
+    # Ask cog which commits are breaking, so the bump and the commit check
+    # share one parser: cog accepts `Fix!:`, which a hand-written pattern
+    # missed. Its changelog marks each breaking commit, omitted types
+    # included. Read it into a variable first: `cog changelog | grep -q`
+    # under pipefail fails when grep exits early and cog dies of SIGPIPE.
+    notes=$(cog changelog "${last_tag}..HEAD")
+    if [ "${cargo_version%%.*}" = "0" ] && grep -qF '>BREAKING<' <<<"$notes"; then
+        cog bump --minor
+    else
+        cog bump --auto
+    fi
+
+# Run `just release` against commit sequences in a scratch repository and
+# check the tags it cuts, then the publish scripts against stubs.
+test-release:
+    ./scripts/test-release.sh
+
+# Set the crate version: the `version` line of the [package] table only,
+# then rebuild the man page, which prints it. `just test-release` checks
+# that the bump rewrites exactly that line.
+set-version version:
+    sed -i.bak -E '/^\[package\]/,/^\[/ s/^version = ".*"/version = "{{version}}"/' Cargo.toml
+    rm Cargo.toml.bak
+    cargo update --workspace
+    just manpage

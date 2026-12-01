@@ -159,53 +159,40 @@ jobs:
       - name: Check public API matches committed snapshot
         run: nix-shell --run 'just public-api-toolchain public-api-check'
 
-  release-config:
-    # The Release workflow only runs after CI passes, so a dependency bump
-    # that breaks note rendering fails here, on its own PR, not at release.
+  release-check:
+    # The Release workflow only runs after CI passes, so a change that
+    # breaks the bump rules or the publish scripts fails here, on its own
+    # push, not at release.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - uses: taiki-e/install-action@just
-      - run: npm ci
-      - run: just check-release-config
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: cachix/install-nix-action@v32
+      - name: Check the release recipe and publish scripts
+        run: nix-shell nix/release.nix --run 'just test-release'
 
-  commitlint:
+  commit-check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - uses: taiki-e/install-action@just
-      - run: npm ci
+      - uses: cachix/install-nix-action@v32
       # On every push too: a trailer that reaches main by direct push skips
       # the commit-msg hook, and a green CI is what lets Release run.
       - name: Reject agent attribution anywhere in history
-        run: just check-attribution
+        run: nix-shell nix/release.nix --run 'just check-attribution'
       # On pushes too: a commit pushed straight to main skips any PR, and the
-      # commit-msg hook is local, so this is the only check it meets. A
-      # branch's first push reports an all-zero `before`, and a force-push one
-      # no longer in the fetched history; lint the last commit alone then.
-      - name: Validate commit messages
+      # commit-msg hook is local, so this is the only check it meets.
+      # ci-check-commits.sh picks the range for each kind of push.
+      - name: Check commits against Conventional Commits
         env:
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          PR_BASE: origin/${{ github.base_ref }}
           PUSH_BEFORE: ${{ github.event.before }}
           PUSH_AFTER: ${{ github.event.after }}
-        run: |
-          if [ -n "$PR_BASE" ]; then
-            npx commitlint --from "$PR_BASE" --to "$PR_HEAD" --verbose
-          elif [ "$PUSH_BEFORE" = "0000000000000000000000000000000000000000" ] \
-              || ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
-            npx commitlint --last --verbose
-          else
-            npx commitlint --from "$PUSH_BEFORE" --to "$PUSH_AFTER" --verbose
-          fi
+        run: nix-shell nix/release.nix --run ./scripts/ci-check-commits.sh
 
   # ── Slow tier (VM-based smoke tests) ──────────────────────
 

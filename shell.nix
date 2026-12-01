@@ -8,7 +8,7 @@ pkgs.mkShell {
     jq
     pre-commit
     docker-client
-    nodejs
+    cocogitto
     pandoc
     cargo-deny
     cargo-llvm-cov

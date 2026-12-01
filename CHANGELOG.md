@@ -1,3 +1,10 @@
+# Changelog
+
+All notable changes to this project are documented in this file. Entries
+from 0.17.0 back were written by semantic-release; later ones by
+cocogitto.
+
+- - -
 ## [0.17.0](https://github.com/camercu/blivet/compare/v0.16.0...v0.17.0) (2026-12-01)
 
 ### ⚠ BREAKING CHANGES

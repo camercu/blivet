@@ -18,21 +18,15 @@ holds their notes.
 
 ## Release mechanics
 
-- [ ] **Flip semantic-release breaking rule** in `.releaserc.json` from
-      `{ "breaking": true, "release": "minor" }` to major.
-      **Sequencing note (2026-07-10):** the original plan — flip the
-      rule, then land the `LockConflict` restructure as the breaking
-      commit — is stale: that restructure already shipped in 0.11.0
-      (breaking→minor). A different trigger for the 1.0.0 computation is
-      needed: either a deliberate `feat!:` release commit (e.g. declaring
-      the stability contract) after the flip, or a manual version edit.
-      Decide before flipping.
+- [ ] **Cut 1.0.0 by hand.** Before 1.0.0, `just release` bumps a
+      breaking change to the next minor version, so the workflow never
+      reaches 1.0. Rewrite the 0.x cases in `scripts/test-release.sh`
+      for 1.x, run `cog bump --version 1.0.0` on `main`, push the commit
+      and the `v1.0.0` tag, then run the Release workflow by hand with
+      `v1.0.0` as the tag. It publishes the crate and the GitHub release.
 - [ ] **Write the post-1.0 SemVer policy** into README or
       CONTRIBUTING: breaking = major, MSRV bump policy (currently
       1.85; state whether MSRV bumps are minor or major).
-- [ ] **Add `cargo semver-checks` to CI** so post-1.0 accidental
-      breakage is caught mechanically, not just by the public-api
-      snapshot diff.
 
 ## After the cut
 
