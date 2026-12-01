@@ -1,3 +1,18 @@
+## [0.17.0](https://github.com/camercu/blivet/compare/v0.16.0...v0.17.0) (2026-12-01)
+
+### ⚠ BREAKING CHANGES
+
+* **fds:** Rust starts preserve inherited descriptors by default.
+Use close_fds(true) with an unchecked entry point to request a sweep.
+* **pidfile:** Pidfiles and lockfiles must be regular files.
+
+### Bug Fixes
+
+* **ci:** pin Rust for the privileged suite ([fae5178](https://github.com/camercu/blivet/commit/fae51787e3a7f38eab686dc2c90b89a802772ab8))
+* **fds:** preserve inherited descriptors in Rust ([80489f7](https://github.com/camercu/blivet/commit/80489f77ada5aa92c3fad0980247798a99f28433))
+* **pidfile:** refuse non-regular startup files ([241abe8](https://github.com/camercu/blivet/commit/241abe83fbeb8394ef16c68e833a51d98122b04c))
+* **signals:** keep a pidfile target per signal ([4b453c0](https://github.com/camercu/blivet/commit/4b453c04850b6337418bb28c0c408ed97bc27638))
+
 ## [0.16.0](https://github.com/camercu/blivet/compare/v0.15.0...v0.16.0) (2026-11-04)
 
 ### ⚠ BREAKING CHANGES
