@@ -13,6 +13,8 @@
 use std::ffi::OsStr;
 use std::process::{Command, Output};
 
+use crate::file_identity::raw_file_id as slot_file_id;
+
 /// Environment variable set in the child [`isolated`] starts, to the pid of
 /// the process that started it (see [`marked_by`]).
 const SUBPROCESS_ENV: &str = "__BLIVET_SUBPROCESS_TEST";
@@ -218,22 +220,6 @@ pub(crate) fn fill_fd_table(free: usize) -> Vec<std::os::fd::OwnedFd> {
     );
     held.truncate(held.len() - free);
     held
-}
-
-/// The file open on descriptor `fd`, or `None` when the slot is closed.
-///
-/// Raw `fstat`, since a `BorrowedFd` must name an open descriptor.
-#[allow(unsafe_code)]
-fn slot_file_id(fd: std::os::fd::RawFd) -> Option<crate::file_identity::FileId> {
-    let mut st = std::mem::MaybeUninit::<libc::stat>::uninit();
-    // SAFETY: `fstat` writes only `st`; a closed slot is EBADF.
-    if unsafe { libc::fstat(fd, st.as_mut_ptr()) } != 0 {
-        return None;
-    }
-    // SAFETY: `fstat` succeeded, so it filled `st`.
-    Some(crate::file_identity::FileId::of(&unsafe {
-        st.assume_init()
-    }))
 }
 
 /// Each descriptor open above stdio, with the file it is open on, up to a

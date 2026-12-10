@@ -21,6 +21,18 @@ pub(crate) fn file_id(fd: impl AsFd) -> Result<FileId, nix::errno::Errno> {
     nix::sys::stat::fstat(fd).map(|st| FileId::of(&st))
 }
 
+/// The file open on a descriptor number, which may be closed.
+#[allow(unsafe_code)]
+pub(crate) fn raw_file_id(fd: std::os::fd::RawFd) -> Option<FileId> {
+    let mut st = std::mem::MaybeUninit::<libc::stat>::uninit();
+    // SAFETY: fstat writes only st and returns EBADF for a closed descriptor.
+    if unsafe { libc::fstat(fd, st.as_mut_ptr()) } != 0 {
+        return None;
+    }
+    // SAFETY: fstat initialized st on success.
+    Some(FileId::of(&unsafe { st.assume_init() }))
+}
+
 impl FileId {
     pub(crate) fn of(st: &nix::sys::stat::FileStat) -> Self {
         FileId {

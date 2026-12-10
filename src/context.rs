@@ -433,7 +433,9 @@ impl DaemonContext {
     /// [`cleanup_on_drop`](crate::DaemonConfig::cleanup_on_drop) says. While
     /// the launcher waits, it also flushes stdout and rolls the start back,
     /// and the message gets one `rollback left` line per change the rollback
-    /// could not put back (R170).
+    /// could not put back (R170). If startup created the stderr log, the
+    /// primary error goes there before rollback so the diagnostic survives
+    /// a launcher disconnect.
     pub fn report_error(&mut self, err: &DaemonizeError) -> ! {
         let code = self.cleanup_and_signal_error(err);
         crate::sys::raw_exit(code as i32)
@@ -452,17 +454,16 @@ impl DaemonContext {
     /// first. Signaling before cleanup let an observer see the parent exit
     /// while the pidfile was still being removed — a race.
     fn cleanup_and_signal_error(&mut self, err: &DaemonizeError) -> u8 {
-        match self.launcher {
-            // `signal_error_also` writes it, or prints it when the launcher is
-            // gone or the channel already spent.
-            Launcher::Waiting(..) => {}
+        let logged = match &self.launcher {
+            Launcher::Waiting(_, start) => start.log_start_error(err),
             // No launcher to tell: say it on stderr instead of exiting with
             // only a code (R161).
             Launcher::Released | Launcher::Foreground => {
-                crate::notify::print_on_stderr(err.report())
+                crate::notify::print_on_stderr(err.report());
+                false
             }
-        }
-        self.cleanup_then_signal(|pipe, left| pipe.signal_error_also(err, left));
+        };
+        self.cleanup_then_signal(|pipe, left| pipe.signal_error_also(err, left, logged));
         err.exit_code()
     }
 

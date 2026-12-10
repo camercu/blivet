@@ -98,6 +98,10 @@ impl Removal {
         self.id
     }
 
+    pub(crate) fn is_log(&self, id: FileId) -> bool {
+        matches!(self.what, Created::Log) && self.id == id
+    }
+
     pub(crate) fn restore(self) -> Result<(), RestoreFailure> {
         let failed = |e: std::io::Error| RestoreFailure::at(self.what.state(), &self.path, e);
         match lstat_if_named(&self.path, self.id) {

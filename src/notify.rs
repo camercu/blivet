@@ -98,16 +98,28 @@ impl NotifyChannel {
     /// channel), the message goes to stderr instead, so it is not lost with
     /// the channel (R161). The process is aborting either way.
     pub(crate) fn signal_error(self, err: &DaemonizeError) {
-        self.signal_error_also(err, &[]);
+        self.signal_error_also(err, &[], false);
     }
 
     /// As [`signal_error`](Self::signal_error), with `more` rollback
-    /// failures after the ones `err` holds.
-    pub(crate) fn signal_error_also(mut self, err: &DaemonizeError, more: &[RestoreFailure]) {
+    /// failures after the ones `err` holds. If stderr already has the
+    /// primary error, fallback prints only the rollback failures there.
+    pub(crate) fn signal_error_also(
+        mut self,
+        err: &DaemonizeError,
+        more: &[RestoreFailure],
+        stderr_has_primary: bool,
+    ) {
         let report = err.report_also(more);
         let bytes = encode(err.exit_code(), report.to_string().as_bytes());
         if self.write_all(&bytes).is_err() {
-            print_on_stderr(report);
+            if stderr_has_primary {
+                for failure in err.rollback_failures().iter().chain(more) {
+                    print_on_stderr(format_args!("rollback left {failure}"));
+                }
+            } else {
+                print_on_stderr(report);
+            }
         }
     }
 

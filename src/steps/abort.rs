@@ -31,6 +31,19 @@ pub(crate) struct AbortGuard {
 }
 
 impl AbortGuard {
+    /// Writes the primary error to a newly created stderr log before rollback
+    /// can remove it as empty. Compare the live descriptor with the removal
+    /// record so a redirected or shared stream keeps the correct file.
+    pub(crate) fn log_start_error(&self, err: &crate::DaemonizeError) -> bool {
+        if crate::file_identity::raw_file_id(libc::STDERR_FILENO)
+            .is_some_and(|id| self.ledger.created_log(id))
+        {
+            use std::io::Write;
+            return writeln!(std::io::stderr().lock(), "{err}").is_ok();
+        }
+        false
+    }
+
     /// Puts back what the steps changed and returns what it could not put
     /// back. The owners step 16 replaced go after the ledger: a file the
     /// ledger removed needs no owner, and a daemon switched to a user could

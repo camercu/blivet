@@ -165,6 +165,18 @@ fn walk_daemon(config: &DaemonConfig, dir: &std::path::Path) {
         } else {
             panic!("failure {n} is not a failpoint's: {message}")
         };
+        let err_log = config.stderr.as_ref().unwrap();
+        if err_log.exists() {
+            assert!(
+                std::fs::read_to_string(err_log)
+                    .unwrap()
+                    .contains(message.lines().next().unwrap()),
+                "stderr log did not preserve failure {n}"
+            );
+            std::fs::remove_file(err_log).unwrap();
+        } else {
+            assert!(!last, "stderr was redirected before the final failure");
+        }
         assert_eq!(dir_files(dir), before, "files differ after failure {n}");
         assert!(
             !message.contains("rollback left"),

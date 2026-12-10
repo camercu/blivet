@@ -236,6 +236,12 @@ impl Ledger {
         self.undo.iter().filter_map(Undo::held_fd)
     }
 
+    pub(crate) fn created_log(&self, id: crate::file_identity::FileId) -> bool {
+        self.undo
+            .iter()
+            .any(|undo| matches!(&undo.0, Some(Saved::Removal(file)) if file.is_log(id)))
+    }
+
     /// Puts back every recorded change, latest first, and returns what could
     /// not be put back.
     pub(crate) fn roll_back(&mut self) -> Vec<RestoreFailure> {
@@ -273,6 +279,35 @@ mod tests {
         let mut ledger = Ledger::new(Rollback::PutBack);
         set_umask(0o077, &mut ledger).unwrap();
         assert_eq!(ledger.held_fds().count(), 0);
+    }
+
+    #[test]
+    fn created_log_matches_only_the_recorded_log_identity() {
+        use super::super::{Created, Removal};
+        use crate::file_identity::FileId;
+        use std::path::Path;
+
+        let log = FileId { dev: 1, ino: 1 };
+        let pid = FileId { dev: 1, ino: 2 };
+        let mut ledger = Ledger::new(Rollback::Skip);
+        ledger
+            .record_lasting(Saved::Removal(Removal::new(
+                Path::new("log"),
+                log,
+                Created::Log,
+            )))
+            .unwrap();
+        ledger
+            .record_lasting(Saved::Removal(Removal::new(
+                Path::new("pid"),
+                pid,
+                Created::Pidfile,
+            )))
+            .unwrap();
+
+        assert!(ledger.created_log(log));
+        assert!(!ledger.created_log(pid));
+        ledger.keep_all();
     }
 
     #[test]

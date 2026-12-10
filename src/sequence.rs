@@ -122,10 +122,10 @@ pub(crate) unsafe fn daemonize_inner_with<T>(
     let result = unsafe { run_post_fork(config, &mut pipe_wr, init) };
     match result {
         Ok(done) => Ok(done),
-        Err(e) if foreground => Err(e),
-        Err(e) => {
+        Err((e, _)) if foreground => Err(e),
+        Err((e, logged)) => {
             if let Some(pipe) = pipe_wr.take() {
-                pipe.signal_error(&e);
+                pipe.signal_error_also(&e, &[], logged);
             }
             forker.exit(e.exit_code() as i32);
         }
@@ -160,7 +160,7 @@ unsafe fn run_post_fork<T>(
     config: &DaemonConfig,
     pipe_wr: &mut Option<NotifyChannel>,
     init: impl FnOnce() -> Result<T, DaemonizeError>,
-) -> Result<(DaemonContext, T), DaemonizeError> {
+) -> Result<(DaemonContext, T), (DaemonizeError, bool)> {
     // What a failure must undo (R164): everything restorable in foreground
     // mode, where the process is the caller's; in a daemon, whose process
     // exits on failure, only what it left on disk.
@@ -177,7 +177,10 @@ unsafe fn run_post_fork<T>(
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(run))
             .unwrap_or_else(|panic| Err(panicked(&*panic).into()))
     };
-    result.map_err(|e| e.with_rollback_failures(abort.roll_back()))
+    result.map_err(|e| {
+        let logged = !config.foreground && abort.log_start_error(&e);
+        (e.with_rollback_failures(abort.roll_back()), logged)
+    })
 }
 
 /// The steps of [`run_post_fork`], recording in `abort` what each changed.
@@ -1686,10 +1689,9 @@ mod tests {
     }
 
     // Covers: R164
-    /// A daemon's process exits on failure, but the files it created would
-    /// outlive it: they go in daemon mode too.
+    /// A failed start removes the pidfile, lockfile and empty stdout log.
     #[test]
-    fn a_failed_daemon_leaves_no_file_it_created() {
+    fn a_failed_daemon_keeps_only_its_stderr_diagnostic() {
         if !isolated() {
             return;
         }
@@ -1701,7 +1703,7 @@ mod tests {
             .lockfile(dir.path().join("app.lock"))
             .stdout(dir.path().join("out.log"))
             .stderr(dir.path().join("err.log"));
-        let mut forker = NullForker::both_child();
+        let mut forker = NullForker::both_child_with_reader();
 
         let exited = catch_unwind(std::panic::AssertUnwindSafe(|| {
             run_inner_with(&config, &mut forker, || -> Result<(), _> {
@@ -1710,8 +1712,19 @@ mod tests {
         }));
 
         assert!(exited.is_err(), "a daemon-mode failure exits");
-        let left: Vec<_> = std::fs::read_dir(dir.path()).unwrap().collect();
-        assert!(left.is_empty(), "left behind: {left:?}");
+        let left: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|item| item.unwrap().file_name())
+            .collect();
+        assert_eq!(left, ["err.log"]);
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("err.log"))
+                .unwrap()
+                .lines()
+                .filter(|line| *line == "application error: database unreachable")
+                .count(),
+            1
+        );
     }
 
     // Covers: R164
@@ -2257,6 +2270,37 @@ mod tests {
         drop(ctx);
 
         assert!(!log.exists(), "the log this start created stayed");
+    }
+
+    // Covers: R161, R170
+    #[test]
+    fn a_failed_readiness_report_keeps_the_new_stderr_log() {
+        let setup = || {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().to_owned();
+            (dir, path)
+        };
+        let (_dir, path, output) = crate::test_support::isolated_output_with(setup, |path| {
+            let path = std::path::PathBuf::from(path);
+            let mut config = DaemonConfig::new();
+            config
+                .pidfile(path.join("app.pid"))
+                .stdout(path.join("out.log"))
+                .stderr(path.join("err.log"));
+            let mut forker = NullForker::both_child();
+            let mut ctx = run_inner(&config, &mut forker).unwrap();
+            ctx.notify_parent_or_report();
+            panic!("the failed readiness report returned");
+        });
+
+        assert_eq!(output.status.code(), Some(71));
+        assert!(!path.join("app.pid").exists());
+        assert!(!path.join("out.log").exists());
+        assert!(
+            std::fs::read_to_string(path.join("err.log"))
+                .unwrap()
+                .contains("failed to notify parent")
+        );
     }
 
     // Covers: R160, R164, R170

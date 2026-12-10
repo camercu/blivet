@@ -1602,7 +1602,9 @@ on any change to it, so the rows only copied the snapshot.
   used), or with a launcher that is gone so the pipe write fails, every
   error report (`report_error`, a failed `exec`, a failed step) prints
   the error to stderr before exiting with its code. The pipe write
-  cannot raise SIGPIPE (R165).
+  cannot raise SIGPIPE (R165). If the daemon created the current stderr log,
+  write the primary error there before rollback. A live launcher still
+  receives the full report after rollback.
 - R162. The supplementary groups are set (`initgroups`) before `init`
   runs, from the real group database, so an `init` that changes root
   cannot change them.
