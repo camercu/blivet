@@ -45,6 +45,9 @@ In foreground mode (**-f**), steps 1-3 are skipped: no fork or setsid occurs,
 and the notification pipe is not created. Stdout and stderr are left inherited
 unless explicitly redirected with **-o**/**-e**. All other steps still apply.
 
+Program names and arguments need not be UTF-8. Values supplied with **--env**
+must be UTF-8 text.
+
 The parent exits 0 only after the daemon has successfully exec'd *program*.
 If any step fails, the parent exits with a non-zero status and prints a
 diagnostic to stderr.

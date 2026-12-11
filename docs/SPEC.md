@@ -880,6 +880,8 @@ cannot collide. The rules below are the ones those leave open.
 After flags: positional program path (absolute or relative) followed by
 zero or more arguments. Parsed with `trailing_var_arg(true)` +
 `allow_hyphen_values(true)`. `--` accepted but not required.
+Program names and arguments preserve raw Unix bytes, including non-UTF-8
+values. Configured `-E` entries remain UTF-8 text.
 
 **`-m`** parses octal via `u32::from_str_radix(s, 8)` and passes the
 `u32` to `.umask()`. Invalid octal, or a value wider than `0o7777`, is a

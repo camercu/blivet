@@ -1,7 +1,8 @@
 // The CLI prints its own diagnostics; a panic on a failed write is fine here.
 #![allow(clippy::disallowed_macros)]
 
-use std::ffi::CString;
+use std::ffi::{CString, OsStr, OsString};
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -74,7 +75,7 @@ struct Args {
 
     /// Program to daemonize and its arguments
     #[arg(required = true, allow_hyphen_values = true)]
-    program: Vec<String>,
+    program: Vec<OsString>,
 }
 
 fn parse_octal_mode(s: &str) -> Result<u32, String> {
@@ -154,7 +155,7 @@ fn main() -> ExitCode {
     };
 
     if args.verbose {
-        eprintln!("daemonize: program={program_path}");
+        eprintln!("daemonize: program={}", program_path.to_string_lossy());
         if let Some(ref p) = args.pidfile {
             eprintln!("daemonize: pidfile={}", p.display());
         }
@@ -215,15 +216,15 @@ fn main() -> ExitCode {
         }
     };
 
-    let c_program = CString::new(program_path.as_str()).unwrap_or_else(|_| {
+    let c_program = CString::new(program_path.as_bytes()).unwrap_or_else(|_| {
         ctx.report_error(&ErrorKind::ExecFailed("program path contains null byte".into()).into());
     });
     let c_args: Vec<CString> = std::iter::once(&argv0)
         .chain(&args.program[1..])
         .map(|a| {
-            CString::new(a.as_str()).unwrap_or_else(|_| {
+            CString::new(a.as_bytes()).unwrap_or_else(|_| {
                 ctx.report_error(
-                    &ErrorKind::ExecFailed(format!("argument contains null byte: {a}")).into(),
+                    &ErrorKind::ExecFailed(format!("argument contains null byte: {a:?}")).into(),
                 );
             })
         })
@@ -237,29 +238,25 @@ fn main() -> ExitCode {
 /// The program to exec, worked out before the daemon changes directory.
 struct Program {
     /// What `execvp` runs: canonical for a path, a bare name for `PATH`.
-    path: String,
+    path: OsString,
     /// `argv[0]` (R111). Not the canonical path: a multi-call binary reached
     /// through a symlink picks its applet by the link's name. A relative path
     /// is made absolute, as the daemon runs from `/`.
-    argv0: String,
+    argv0: OsString,
 }
 
-fn resolve_program(program: &str) -> Result<Program, DaemonizeError> {
-    if !program.contains('/') {
+fn resolve_program(program: &OsStr) -> Result<Program, DaemonizeError> {
+    if !program.as_bytes().contains(&b'/') {
         // Bare name: execvp searches PATH at exec time. An absolute entry
         // means the same from the daemon's directory; a relative or empty
         // one resolves against that directory, `/` by default (R56).
         return Ok(Program {
-            path: program.to_string(),
-            argv0: program.to_string(),
+            path: program.to_os_string(),
+            argv0: program.to_os_string(),
         });
     }
-    let not_found =
-        |e: std::io::Error| ErrorKind::ProgramNotFound(format!("cannot resolve {program}: {e}"));
-    let utf8 = |p: PathBuf| {
-        p.into_os_string()
-            .into_string()
-            .map_err(|_| ErrorKind::ProgramNotFound("path is not valid UTF-8".into()))
+    let not_found = |e: std::io::Error| {
+        ErrorKind::ProgramNotFound(format!("cannot resolve {}: {e}", program.to_string_lossy()))
     };
     let canonical = std::fs::canonicalize(program).map_err(not_found)?;
     if nix::unistd::access(&canonical, nix::unistd::AccessFlags::X_OK).is_err() {
@@ -268,8 +265,10 @@ fn resolve_program(program: &str) -> Result<Program, DaemonizeError> {
         );
     }
     Ok(Program {
-        path: utf8(canonical)?,
-        argv0: utf8(std::path::absolute(program).map_err(not_found)?)?,
+        path: canonical.into_os_string(),
+        argv0: std::path::absolute(program)
+            .map_err(not_found)?
+            .into_os_string(),
     })
 }
 

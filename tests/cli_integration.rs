@@ -8,6 +8,43 @@ fn daemonize_cmd() -> Command {
     Command::new(daemonize_bin())
 }
 
+#[test]
+fn trailing_arguments_preserve_non_utf8_bytes() {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+
+    let argument = b"value-\xff";
+    let output = daemonize_cmd()
+        .args(["--foreground", "--", "sh", "-c", "printf %s \"$1\"", "sh"])
+        .arg(OsStr::from_bytes(argument))
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{:?}", output.stderr);
+    assert_eq!(output.stdout, argument);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn non_utf8_program_names_work_as_paths_and_path_lookups() {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+
+    let dir = tempfile::tempdir().unwrap();
+    let name = OsStr::from_bytes(b"program-\xff");
+    let path = dir.path().join(name);
+    std::fs::copy("/bin/sh", &path).unwrap();
+
+    for program in [path.as_os_str(), name] {
+        let output = daemonize_cmd()
+            .env("PATH", dir.path())
+            .args(["--foreground", "--"])
+            .arg(program)
+            .args(["-c", "printf raw-program-ran"])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{:?}", output.stderr);
+        assert_eq!(output.stdout, b"raw-program-ran");
+    }
+}
+
 // Covers: R69
 #[test]
 fn cli_closes_inherited_descriptors_before_exec() {

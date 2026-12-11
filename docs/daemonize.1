@@ -57,6 +57,9 @@ Stdout and stderr are left inherited unless explicitly redirected with
 \f[B]\-o\f[R]/\f[B]\-e\f[R].
 All other steps still apply.
 .PP
+Program names and arguments need not be UTF\-8.
+Values supplied with \f[B]\(enenv\f[R] must be UTF\-8 text.
+.PP
 The parent exits 0 only after the daemon has successfully exec\(cqd
 \f[I]program\f[R].
 If any step fails, the parent exits with a non\-zero status and prints a
