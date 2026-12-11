@@ -55,8 +55,8 @@ adb shell rm -f "${PIDFILE}"
 # on the device for good.
 adb shell "${DEVICE_DIR}/daemonize" -p "${PIDFILE}" -- sleep 600
 
-# The parent exits only once the daemon has exec'd, and the daemon writes the
-# pidfile before that, so the file is already there.
+# The parent maps EOF after the exec marker to success. The daemon writes
+# the pidfile before that marker, so the file is already there.
 adb shell "[ -f ${PIDFILE} ]" || fail "pidfile not created"
 
 PID=$(adb shell cat "${PIDFILE}" | tr -d '\r')

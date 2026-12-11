@@ -60,10 +60,13 @@ All other steps still apply.
 Program names and arguments need not be UTF\-8.
 Values supplied with \f[B]\(enenv\f[R] must be UTF\-8 text.
 .PP
-The parent exits 0 only after the daemon has successfully exec\(cqd
-\f[I]program\f[R].
-If any step fails, the parent exits with a non\-zero status and prints a
-diagnostic to stderr.
+The parent exits 0 when the notification channel closes after the daemon
+announces a pending exec.
+A successful exec normally closes the channel.
+If the daemon is killed between the announcement and exec, the parent
+sees the same close.
+A reported startup or exec failure exits with a non\-zero status and a
+diagnostic on stderr.
 .PP
 A failed start puts back what the steps changed: in foreground mode the
 process state.
@@ -183,17 +186,23 @@ Print a help message and exit.
 \f[B]\-V\f[R], \f[B]\(enversion\f[R]
 Print version information and exit.
 .SH EXIT STATUS
-Exit codes follow the \f[B]sysexits.h\f[R] conventions:
+In foreground mode, an executed program supplies its own exit status.
+The launcher uses these statuses, including categorized
+\f[B]sysexits.h\f[R] errors:
 .TP
 \f[B]0\f[R]
-Daemon started successfully.
+The notification channel closed after an exec marker.
+This normally means the program was executed.
+A daemon killed after the message and before exec can produce the same
+status.
 .TP
 \f[B]1\f[R]
-The daemon ended before it reached the program without reporting why,
-for example killed by a signal; or the notification it sent was
-malformed.
-Not a \f[B]sysexits.h\f[R] value, so it cannot be mistaken for a
-categorized failure.
+The notification channel closed before the daemon sent the exec marker,
+or the notification was malformed.
+.TP
+\f[B]2\f[R]
+Command\-line usage error, such as a missing argument or conflicting
+flags.
 .TP
 \f[B]64\f[R] (EX_USAGE)
 Configuration or validation error.

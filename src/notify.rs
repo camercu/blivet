@@ -7,7 +7,8 @@
 //! - `0x00 0x00` ([`SUCCESS`]) — the daemon is ready.
 //! - `0x00 0x01` ([`EXEC_PENDING`]) — the daemon is about to `exec`. A
 //!   successful `exec` closes the `O_CLOEXEC` write end, so EOF after this
-//!   marker is success; a failed one is followed by an error message.
+//!   marker is reported as success. Process death after the marker also
+//!   closes the channel. A failed exec that returns sends an error message.
 //! - non-zero `code`, the message's length as two big-endian bytes, then the
 //!   UTF-8 message — failure; the parent prints `message` to stderr and exits
 //!   with `code` (R160).
@@ -258,7 +259,7 @@ const EOF_UNNOTIFIED_MSG: &str = "daemon ended without signaling readiness (kill
 /// Readiness: the daemon is up.
 pub(crate) const SUCCESS: [u8; 2] = [0x00, 0x00];
 
-/// The daemon is about to `exec`; EOF after this is success.
+/// The daemon is about to `exec`. EOF after this is reported as success.
 pub(crate) const EXEC_PENDING: [u8; 2] = [0x00, 0x01];
 
 /// Encode a failure message: exit-code byte followed by the error's
@@ -319,7 +320,7 @@ pub(crate) fn read_outcome(pipe: &mut impl io::Read) -> Outcome {
         Some(0x00) => match read_byte(pipe) {
             Some(second) if [0x00, second] == SUCCESS => return Outcome::Success,
             Some(second) if [0x00, second] == EXEC_PENDING => match read_byte(pipe) {
-                // EOF: the exec closed the channel.
+                // EOF after the marker is the protocol's success condition.
                 None => return Outcome::Success,
                 Some(0x00) => return malformed(&[0x00, second, 0x00]),
                 Some(code) => code,

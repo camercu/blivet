@@ -17,3 +17,4 @@ Format: `NNNN-kebab-case-title.md`, numbered in acceptance order.
 | [0006](0006-the-notification-channel-cannot-raise-sigpipe.md) | The notification channel cannot raise SIGPIPE | Accepted |
 | [0007](0007-system-calls-stay-real-in-tests.md) | System calls stay real in tests | Accepted |
 | [0008](0008-preserve-inherited-descriptors-in-rust.md) | Preserve inherited descriptors in Rust | Accepted |
+| [0009](0009-portable-exec-notification.md) | Portable exec notification | Accepted |

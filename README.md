@@ -32,8 +32,8 @@ fn main() -> Result<(), DaemonizeError> {
 ## Why blivet
 
 - **Correct by default.** Double-fork, `setsid`, reset signal dispositions
-  (real-time signals too, on Linux and Android), a cleared signal mask, closed
-  fds, and `/dev/null` on stdio. `SIGPIPE` keeps the caller's disposition:
+  (real-time signals too, on Linux and Android), a cleared signal mask, and
+  `/dev/null` on stdio. `SIGPIPE` keeps the caller's disposition:
   ignored in a normal Rust binary, so a write to a closed pipe returns an error
   instead of killing the daemon.
 - **No `unsafe` in your code.** `daemonize()` and `daemonize_with()` check
@@ -260,7 +260,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   `.with_exit_code(code)` or return `DaemonizeError::application(code,
   message)`; after `daemonize`, call [`report_error_msg`][report_error_msg].
 - **Hand off to another program.** [`exec`][exec] replaces the daemon, as the
-  CLI does; the launcher exits 0 once the exec succeeds.
+  CLI does. The launcher uses the exec marker protocol described below.
 - **Propagate exit codes.** `fn main() -> Result<(), E>` exits 1 whatever the
   error; call [`exit_code`][exit_code] and `std::process::exit` yourself.
 
@@ -287,10 +287,12 @@ daemonize -p /var/run/myapp.pid -o /var/log/myapp.log -c /var/lib/myapp \
   -u www-data -g www-data -- /usr/bin/my-server
 ```
 
-The launcher blocks until the daemon successfully `exec`s, then exits 0. On
-failure (lockfile conflict, permission denied, exec error) it prints the error
-to stderr and exits with the same `sysexits.h` code the library returns (see
-[daemonize(1)](docs/daemonize.1.md#exit-status)). When `-u`/`-g` are
+The launcher exits 0 when the notification channel closes after the daemon
+announces a pending exec. A successful exec normally closes the channel.
+If the daemon is killed after the announcement and before exec, the launcher
+sees the same close and can also exit 0. Reported startup failures print an
+error and use the library's `sysexits.h` codes. Invalid command-line arguments
+exit 2. See [daemonize(1)](docs/daemonize.1.md#exit-status). When `-u`/`-g` are
 given, the CLI transfers ownership of the pidfile, lockfile, and log files to the
 target user/group before dropping privileges, so the daemon can keep writing to
 them.

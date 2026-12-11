@@ -43,7 +43,7 @@ use crate::steps::{AbortGuard, Removal};
 /// [`cleanup_on_term_signals`](DaemonContext::cleanup_on_term_signals) once
 /// (built-in handlers that unlink and re-raise), or install a signal handler
 /// that exits the main loop cleanly so this context can drop — see the
-/// [README](https://github.com/camercu/blivet#pidfile-cleanup-on-signals) for an example
+/// [README](https://github.com/camercu/blivet#recipes) for an example
 /// using [`signal_hook`](https://docs.rs/signal-hook).
 ///
 /// The lock is released when this value is dropped.
@@ -263,7 +263,7 @@ impl DaemonContext {
     /// registers between them is replaced. For a
     /// graceful shutdown, run your own signal loop instead and let this context
     /// drop, or call [`cleanup`](Self::cleanup) — see the
-    /// [README](https://github.com/camercu/blivet#pidfile-cleanup-on-signals).
+    /// [README](https://github.com/camercu/blivet#recipes).
     /// Registering a signal again replaces its pidfile target. Registrations
     /// for other signals keep their targets.
     ///
@@ -363,10 +363,12 @@ impl DaemonContext {
     /// keeps the lock, restores the default `SIGPIPE` disposition (daemonizing
     /// keeps the Rust runtime's ignored one, which would survive the exec), and
     /// tells the launcher an exec is pending. A successful exec closes the
-    /// notification channel and the launcher exits 0. A process the daemon
-    /// forked earlier, and that has not exec'd, holds the channel open too: the
-    /// launcher then waits for it to exit. `args` is the full argv, `args[0]`
-    /// included; `execvp` searches `PATH` for a bare `program`.
+    /// notification channel and the launcher exits 0. If the daemon dies
+    /// between sending the marker and exec, the launcher sees the same close.
+    /// A process the daemon forked earlier that has yet to exec holds a copy
+    /// of the channel open, so the launcher waits for it to exit. `args` is
+    /// the full argv, including `args[0]`. `execvp` searches `PATH` for a bare
+    /// `program`.
     ///
     /// Never returns. If the exec fails, this reports the error like
     /// [`report_error`](Self::report_error): `ENOENT` and `EACCES` as
@@ -436,6 +438,7 @@ impl DaemonContext {
     /// could not put back (R170). If startup created the stderr log, the
     /// primary error goes there before rollback so the diagnostic survives
     /// a launcher disconnect.
+    /// The launcher receives at most 65,535 bytes of the formatted error report.
     pub fn report_error(&mut self, err: &DaemonizeError) -> ! {
         let code = self.cleanup_and_signal_error(err);
         crate::sys::raw_exit(code as i32)
@@ -507,9 +510,9 @@ impl DaemonContext {
     /// having to construct a [`DaemonizeError`] by hand. Equivalent to
     /// `self.report_error(&DaemonizeError::application(code, message))`.
     ///
-    /// `code` is reported to the parent verbatim and used as the process exit
-    /// code; pick a `sysexits.h` value that fits the failure (e.g. `71` for
-    /// `EX_OSERR`, `75` for `EX_TEMPFAIL`).
+    /// `code` is reported to the parent and used as the process exit
+    /// code. A code of 0 is reported as 70. Pick a `sysexits.h` value such as
+    /// `71` for `EX_OSERR` or `75` for `EX_TEMPFAIL`.
     ///
     /// ```no_run
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {

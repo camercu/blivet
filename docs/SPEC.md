@@ -13,7 +13,7 @@ the "impossible fork" optical illusion (a.k.a. the devil's tuning fork).
 Daemons are created by forking — and this crate performs the impossible
 double-fork to do it correctly. The CLI binary is named `daemonize`.
 
-Latest stable Rust, edition 2021. Crate name is `blivet`. License:
+Latest stable Rust, edition 2024. Crate name is `blivet`. License:
 `MIT OR Apache-2.0`; include both `LICENSE-MIT` and `LICENSE-APACHE`
 files.
 
@@ -618,9 +618,10 @@ returns, so the reader never waits for their second byte:
   daemon forked before notifying holds a copy of the write end, so EOF
   could be far off.
 - **`0x00 0x01` (exec pending):** the daemon is in
-  `DaemonContext::exec`. The parent reads on. EOF means the exec
-  succeeded and close-on-exec closed the daemon's end: `_exit(0)`. An error
-  message means the exec failed (R150).
+  `DaemonContext::exec`. The parent reads on and exits 0 on EOF. A
+  successful exec closes the channel through close-on-exec. Process death
+  after the marker also closes it, so EOF alone cannot confirm exec. An
+  error message means the exec failed (R150).
 - **Error byte (nonzero):** value is the `exit_code()` of the error.
   The next two bytes are the message's length (big-endian), then the
   message as UTF-8: the error's `Display`, then one `rollback left`
@@ -959,10 +960,10 @@ arguments follow in order. `DaemonContext::exec`:
 3. Restores `SIGPIPE` to `SIG_DFL` (R128).
 4. Execs via `execvp`.
 
-The CLI does **not** call `notify_parent()`. A successful `execvp`
-replaces the process, close-on-exec closes the pipe write end, and the
-parent reads EOF after the marker (success per the notification
-protocol).
+The CLI uses the exec-pending marker. A successful `execvp` replaces the
+process and closes the channel through close-on-exec. The launcher maps EOF
+after the marker to exit 0, including when process death closes the channel
+before exec.
 
 If `execvp` fails, `exec` calls `report_error(...)`, which writes
 the error to the notification pipe and calls `_exit()`. The parent
@@ -980,10 +981,6 @@ it. The CLI always passes the program's name there.
 If clearing `CLOEXEC` on the lockfile fd fails, `exec` likewise calls
 `report_error` with `ExecFailed` (exit 71); if writing the marker fails,
 with `NotifyFailed` (exit 71).
-
-> This design means successful exec is automatically detected (no
-> explicit write needed), and exec failure is reported to the parent
-> through the pipe rather than being silently lost.
 
 ### Verbose mode
 
@@ -1120,10 +1117,10 @@ Spawn CLI binary, inspect /proc and files. Require Linux, /proc:
 - **Error exit codes:** one test per exit code table row.
 - **Verbose mode:** with/without `-v`, assert stderr content.
 - **Parent notification:** assert parent does not exit until daemon
-  signals readiness or exec succeeds.
+  reports readiness or the channel closes after the exec marker (R150).
 - **Exec failure reporting:** use nonexistent absolute path after
   daemonization (e.g., by racing a file delete). Assert parent exits
-  with code 71 and prints error message.
+  with code 66 and prints error message.
 
 ---
 
@@ -1261,7 +1258,7 @@ verification points.
 - R40. Parent exits 0 after `notify_parent()` is called.
 - R41. Parent exits non-zero if `DaemonContext` is dropped without
   `notify_parent()`.
-- R42. Parent exits 0 when exec succeeds (the exec marker, then EOF).
+- R42. Parent exits 0 on EOF after the exec-pending marker (R150).
 - R43. Parent exits non-zero with error message when exec fails.
 - R44. Post-fork errors are reported via parent's stderr, not lost.
 - R45. `daemonize()` panics when thread count is not exactly 1, once
@@ -1544,9 +1541,9 @@ on any change to it, so the rows only copied the snapshot.
 - R150. The launcher reads the notification pipe closing as success
   only after the exec-pending marker, which `DaemonContext::exec`
   writes just before `execvp`: a successful exec closes the pipe, and
-  a failed one is followed by its error. Without the marker, EOF is a
-  failure (exit 1), so a daemon killed by a signal, or ended by
-  `std::process::exit`, before it notifies is not reported as started.
+  a failed one is followed by its error. A daemon killed between the
+  marker and exec can also close the channel and yield exit 0. Without the
+  marker, EOF is a failure (exit 1).
 - R151. `cleanup_on_signals()` refuses, before changing anything, any
   signal outside an allowlist: the catchable signals POSIX defines as
   terminating the process by default on every system, except SIGPIPE,

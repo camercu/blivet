@@ -108,16 +108,16 @@ The daemon's report that it started; the launcher exits 0.
 _Avoid_: ready signal, signal readiness (clashes with Unix signals)
 
 **Exec marker**:
-The message that the daemon is about to `exec`; a close after it means
-success. _Avoid_: exec pending
+The message that the daemon is about to `exec`. The launcher reports a close
+after it as success. Process death can cause the same close. _Avoid_: exec pending
 
 **Failure report**:
 An exit code and text; the launcher prints the text and exits with the code.
 _Avoid_: error signal
 
 **Unnotified exit**:
-The daemon ending before readiness without a failure report; the launcher
-exits 1. _Avoid_: silent death
+The daemon ending before readiness or the exec marker, without a failure
+report. The launcher exits 1. _Avoid_: silent death
 
 **Exit code**:
 The `sysexits.h` status a failure maps to, or an application error's own code.

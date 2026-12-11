@@ -48,9 +48,11 @@ unless explicitly redirected with **-o**/**-e**. All other steps still apply.
 Program names and arguments need not be UTF-8. Values supplied with **--env**
 must be UTF-8 text.
 
-The parent exits 0 only after the daemon has successfully exec'd *program*.
-If any step fails, the parent exits with a non-zero status and prints a
-diagnostic to stderr.
+The parent exits 0 when the notification channel closes after the daemon
+announces a pending exec. A successful exec normally closes the channel.
+If the daemon is killed between the announcement and exec, the parent sees
+the same close. A reported startup or exec failure exits with a non-zero
+status and a diagnostic on stderr.
 
 A failed start puts back what the steps changed: in foreground mode the
 process state. In both modes it removes the PID file it wrote, and the
@@ -150,16 +152,20 @@ dropped, so the daemon can continue to write to them after the switch.
 
 # EXIT STATUS
 
-Exit codes follow the **sysexits.h** conventions:
+In foreground mode, an executed program supplies its own exit status.
+The launcher uses these statuses, including categorized **sysexits.h** errors:
 
 **0**
-:   Daemon started successfully.
+:   The notification channel closed after an exec marker.
+    This normally means the program was executed. A daemon killed after
+    the message and before exec can produce the same status.
 
 **1**
-:   The daemon ended before it reached the program without reporting
-    why, for example killed by a signal; or the notification it sent
-    was malformed. Not a **sysexits.h** value, so it cannot be mistaken
-    for a categorized failure.
+:   The notification channel closed before the daemon sent the exec marker,
+    or the notification was malformed.
+
+**2**
+:   Command-line usage error, such as a missing argument or conflicting flags.
 
 **64** (EX_USAGE)
 :   Configuration or validation error.
