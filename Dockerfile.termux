@@ -20,7 +20,11 @@ USER 1000:1000
 # sysroot and clang, which the build needs as a linker. Versions are whatever
 # the rolling Termux repo holds — it has no pinning mechanism, so a toolchain
 # regression surfaces here as a red job rather than a silent skip.
-RUN pkg update -y && pkg install -y rust
+# Use the official CDN instead of pkg's random mirror selection. A mirror
+# with an out-of-sync index can fail the tier before any test runs.
+RUN printf '%s\n' 'deb https://packages-cf.termux.dev/apt/termux-main stable main' > "$PREFIX/etc/apt/sources.list" \
+    && apt-get -o Acquire::https::Timeout=30 -o Acquire::Retries=2 update \
+    && apt-get -o Acquire::https::Timeout=30 -o Acquire::Retries=2 install -y rust
 
 # The suite takes every temp path from TMPDIR, because Termux has no /tmp
 # (see src/test_support.rs). The base image happens to export this value, but a
