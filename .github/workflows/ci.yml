@@ -292,14 +292,36 @@ jobs:
           # -P 24: the Android floor (docs/adr/0002). cargo-ndk's default is
           # older, and bionic before 24 has no getgrnam_r to link.
           cargo ndk -t x86_64 -P 24 build --locked
-          cargo ndk -t x86_64 -P 24 test --locked --lib --no-run
+          # cargo-ndk consumes Cargo's JSON artifact messages. Capture them
+          # at its Cargo child, retaining cargo-ndk's complete linker setup.
+          capture=$(mktemp -d)
+          trap 'rm -rf "$capture"' EXIT
+          export ANDROID_REAL_CARGO
+          ANDROID_REAL_CARGO=$(command -v cargo)
+          export ANDROID_CARGO_ARTIFACTS="$PWD/android-cargo-artifacts.json"
+          cat > "$capture/cargo" <<'EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          "$ANDROID_REAL_CARGO" "$@" | tee "$ANDROID_CARGO_ARTIFACTS"
+          EOF
+          chmod +x "$capture/cargo"
+          CARGO="$capture/cargo" cargo-ndk ndk -t x86_64 -P 24 test --locked --lib --no-run
+          jq -r 'select(.reason == "compiler-artifact" and .target.name == "blivet"
+              and (.target.kind | index("lib")) and .profile.test and .executable)
+              | .executable' < "$ANDROID_CARGO_ARTIFACTS" > android-testbin-path.txt
+          if [ "$(wc -l < android-testbin-path.txt)" -ne 1 ]; then
+            echo "expected exactly one Android library test executable, got:"
+            cat android-testbin-path.txt
+            exit 1
+          fi
+          test -x "$(cat android-testbin-path.txt)"
       - name: Smoke test on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
           arch: x86_64
           target: default
-          script: ./scripts/android-smoke.sh
+          script: ./scripts/android-smoke.sh x86_64-linux-android "$(cat android-testbin-path.txt)"
 
   # The NetBSD VM image has no Rust at our MSRV (1.85). Cross-compile on the
   # Ubuntu host and run the binary inside the VM.

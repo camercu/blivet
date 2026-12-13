@@ -7,7 +7,8 @@
 # The bionic container proves libc behaviour but runs on a host Linux kernel.
 #
 # Expects the target already built for x86_64-linux-android and a single device
-# visible to adb. Takes the target triple as $1 so an arm64 device works too.
+# visible to adb. Takes the target triple as $1 and Cargo's library test
+# executable path as $2, so a stale build cannot select a different harness.
 set -euo pipefail
 
 TRIPLE="${1:-x86_64-linux-android}"
@@ -22,27 +23,9 @@ fail() {
 }
 
 [ -x "${BUILD_DIR}/daemonize" ] || fail "no daemonize binary in ${BUILD_DIR}"
-# cargo names the test binary with a metadata hash and leaves a .d depfile
-# beside it. Stale hashes from earlier builds linger, so take the newest and
-# say when there was a choice — this runs against a device with whatever was
-# built beforehand, so it cannot ask cargo which artifact is current the way
-# the NetBSD job does.
-TEST_BIN=""
-CANDIDATES=0
-for f in "${BUILD_DIR}"/deps/blivet-*; do
-    case "$f" in *.d) continue ;; esac
-    # An unmatched glob stays literal.
-    [ -e "$f" ] || continue
-    CANDIDATES=$((CANDIDATES + 1))
-    if [ -z "${TEST_BIN}" ] || [ "$f" -nt "${TEST_BIN}" ]; then
-        TEST_BIN=$f
-    fi
-done
-[ -n "${TEST_BIN}" ] || fail "no library test binary in ${BUILD_DIR}/deps"
+TEST_BIN="${2:-}"
+[ -n "${TEST_BIN}" ] || fail "usage: android-smoke.sh <target-triple> <library-test-executable>"
 [ -x "${TEST_BIN}" ] || fail "library test binary ${TEST_BIN} is not executable"
-if [ "${CANDIDATES}" -gt 1 ]; then
-    echo "note: several test binaries present, running the newest: ${TEST_BIN}" >&2
-fi
 
 adb wait-for-device
 adb push "${BUILD_DIR}/daemonize" "${DEVICE_DIR}/daemonize" >/dev/null
