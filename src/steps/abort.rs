@@ -34,11 +34,19 @@ impl AbortGuard {
     /// Writes the primary error to a newly created stderr log before rollback
     /// can remove it as empty. Compare the live descriptor with the removal
     /// record so a redirected or shared stream keeps the correct file.
-    pub(crate) fn log_start_error(&self, err: &crate::DaemonizeError) -> bool {
+    /// Leaves SIGXFSZ ignored until exit, so an exhausted file-size limit
+    /// cannot kill it before rollback. Both callers
+    /// end the process after reporting the failure.
+    pub(crate) fn log_start_error_before_exit(&self, err: &crate::DaemonizeError) -> bool {
+        // Rollback also flushes stdout, even without a new stderr log.
+        if crate::signals::ignore_sigxfsz_before_exit().is_err() {
+            return false;
+        }
         if crate::file_identity::raw_file_id(libc::STDERR_FILENO)
             .is_some_and(|id| self.ledger.created_log(id))
         {
             use std::io::Write;
+
             return writeln!(std::io::stderr().lock(), "{err}").is_ok();
         }
         false

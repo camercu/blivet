@@ -1604,6 +1604,9 @@ on any change to it, so the rows only copied the snapshot.
   cannot raise SIGPIPE (R165). If the daemon created the current stderr log,
   write the primary error there before rollback. A live launcher still
   receives the full report after rollback.
+  Terminal daemon failure reporting ignores `SIGXFSZ` until process exit,
+  so exhausted file-size limits cannot interrupt log writes or rollback's
+  stdout flush. If installing that disposition fails, skip the early log write.
 - R162. The supplementary groups are set (`initgroups`) before `init`
   runs, from the real group database, so an `init` that changes root
   cannot change them.

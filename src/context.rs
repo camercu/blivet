@@ -458,7 +458,7 @@ impl DaemonContext {
     /// while the pidfile was still being removed — a race.
     fn cleanup_and_signal_error(&mut self, err: &DaemonizeError) -> u8 {
         let logged = match &self.launcher {
-            Launcher::Waiting(_, start) => start.log_start_error(err),
+            Launcher::Waiting(_, start) => start.log_start_error_before_exit(err),
             // No launcher to tell: say it on stderr instead of exiting with
             // only a code (R161).
             Launcher::Released | Launcher::Foreground => {
@@ -1285,6 +1285,9 @@ mod tests {
     // Covers: R118
     #[test]
     fn report_error_removes_pidfile_before_signaling_parent() {
+        if !crate::test_support::isolated() {
+            return;
+        }
         // Regression for a fork race: the pidfile must be gone by the time the
         // parent is signaled, since an observer (shell/test) wakes on that
         // signal. Tested in-process via cleanup_and_signal_error (report_error
@@ -1335,6 +1338,9 @@ mod tests {
     /// launcher hears what the rollback could not put back after the error.
     #[test]
     fn report_error_before_readiness_tells_the_launcher_what_the_rollback_left() {
+        if !crate::test_support::isolated() {
+            return;
+        }
         let (rd, wr) = make_pipe();
         let launcher = Some((NotifyChannel::new(wr), start_leaving("disk gone")));
         let mut ctx = DaemonContext::new(&DaemonConfig::new(), None, None, launcher);
@@ -1356,6 +1362,9 @@ mod tests {
     // names a daemon that is not running, whatever cleanup_on_drop says.
     #[test]
     fn a_failed_start_removes_the_pidfile_even_without_cleanup_on_drop() {
+        if !crate::test_support::isolated() {
+            return;
+        }
         let dir = tempfile::tempdir().unwrap();
         let pidfile = dir.path().join("daemon.pid");
         std::fs::write(&pidfile, "123").unwrap();

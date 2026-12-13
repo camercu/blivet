@@ -178,7 +178,7 @@ unsafe fn run_post_fork<T>(
             .unwrap_or_else(|panic| Err(panicked(&*panic).into()))
     };
     result.map_err(|e| {
-        let logged = !config.foreground && abort.log_start_error(&e);
+        let logged = !config.foreground && abort.log_start_error_before_exit(&e);
         (e.with_rollback_failures(abort.roll_back()), logged)
     })
 }
@@ -2301,6 +2301,77 @@ mod tests {
                 .unwrap()
                 .contains("failed to notify parent")
         );
+    }
+
+    fn failure_with_no_log_space(after_return: bool, stderr_log: bool) {
+        use nix::sys::resource::{Resource, setrlimit};
+
+        let setup = || {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().to_owned();
+            (dir, path)
+        };
+        let (_dir, path, output) = crate::test_support::isolated_output_with(setup, |path| {
+            let path = std::path::PathBuf::from(path);
+            setrlimit(Resource::RLIMIT_CORE, 0, 0).unwrap();
+            let mut config = DaemonConfig::new();
+            config
+                .pidfile(path.join("app.pid"))
+                .stdout(path.join("out.log"));
+            if stderr_log {
+                config.stderr(path.join("err.log"));
+            }
+            let mut forker = NullForker::both_child_with_reader();
+            if after_return {
+                let mut ctx = run_inner(&config, &mut forker).unwrap();
+                setrlimit(Resource::RLIMIT_FSIZE, 0, 0).unwrap();
+                ctx.report_error_msg(75, "startup failed with no log space");
+            }
+            let exited = catch_unwind(std::panic::AssertUnwindSafe(|| {
+                run_inner_with(&config, &mut forker, || -> Result<(), _> {
+                    std::io::Write::write_all(&mut std::io::stdout(), b"buffered diagnostic")
+                        .unwrap();
+                    setrlimit(Resource::RLIMIT_FSIZE, 0, 0).unwrap();
+                    Err(crate::DaemonizeError::application(
+                        75,
+                        "startup failed with no log space",
+                    ))
+                })
+            }));
+            assert!(exited.is_err(), "a daemon-mode failure exits");
+            let report = crate::test_support::read_pipe(forker.take_pipe_reader().unwrap());
+            match notify::decode(&report) {
+                notify::Outcome::Failure { code, message } => {
+                    assert_eq!(code, 75);
+                    assert!(message.contains("startup failed with no log space"));
+                }
+                notify::Outcome::Success => panic!("the launcher read a success"),
+            }
+            crate::sys::raw_exit(75);
+        });
+
+        assert_eq!(output.status.code(), Some(75), "{output:?}");
+        assert!(!path.join("app.pid").exists());
+        assert!(!path.join("out.log").exists());
+        assert!(!path.join("err.log").exists());
+    }
+
+    // Covers: R161, R164
+    #[test]
+    fn a_failed_init_rolls_back_with_no_log_space() {
+        failure_with_no_log_space(false, true);
+    }
+
+    // Covers: R161, R170
+    #[test]
+    fn a_failed_context_rolls_back_with_no_log_space() {
+        failure_with_no_log_space(true, true);
+    }
+
+    // Covers: R164
+    #[test]
+    fn a_failed_init_rolls_back_when_stdout_cannot_flush() {
+        failure_with_no_log_space(false, false);
     }
 
     // Covers: R160, R164, R170

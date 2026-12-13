@@ -121,6 +121,20 @@ pub(crate) fn zeroed_sigaction() -> libc::sigaction {
     unsafe { std::mem::zeroed() }
 }
 
+/// Suppresses file-size-limit signals while a terminal failure writes its
+/// diagnostic and rolls back. SIGXFSZ can target another thread on macOS,
+/// so blocking only the reporting thread is insufficient. Both callers of
+/// the log helper exit afterward, leaving no disposition to restore.
+pub(crate) fn ignore_sigxfsz_before_exit() -> std::io::Result<()> {
+    #[cfg(test)]
+    crate::test_support::assert_isolated("ignore_sigxfsz_before_exit");
+    let action = new_sigaction(libc::SIG_IGN, 0);
+    // SAFETY: action is an initialized SIG_IGN action, with no Rust handler.
+    let ret = unsafe { libc::sigaction(libc::SIGXFSZ, &action, std::ptr::null_mut()) };
+    nix::errno::Errno::result(ret)?;
+    Ok(())
+}
+
 /// A `sigaction` that installs `handler` with `flags` and an empty mask.
 fn new_sigaction(handler: libc::sighandler_t, flags: libc::c_int) -> libc::sigaction {
     let mut sa = zeroed_sigaction();
