@@ -5,6 +5,17 @@ from 0.17.0 back were written by semantic-release; later ones by
 cocogitto.
 
 - - -
+## v0.17.1 - 2026-12-16
+#### Bug Fixes
+- (**ci**) pass the Android test artifact explicitly - (f7e080f) - camercu
+- (**ci**) use the official Termux package source - (4291c96) - camercu
+- (**cli**) preserve raw Unix program arguments - (a3abf5b) - camercu
+- (**docker**) upgrade Termux packages before installing rust - (5d14b32) - camercu
+- (**rollback**) survive exhausted log file limits - (dc43698) - camercu
+- (**startup**) retain stderr failure diagnostics - (811ac25) - camercu
+
+- - -
+
 ## [0.17.0](https://github.com/camercu/blivet/compare/v0.16.0...v0.17.0) (2026-12-01)
 
 ### ⚠ BREAKING CHANGES
