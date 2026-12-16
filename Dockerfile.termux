@@ -22,8 +22,12 @@ USER 1000:1000
 # regression surfaces here as a red job rather than a silent skip.
 # Use the official CDN instead of pkg's random mirror selection. A mirror
 # with an out-of-sync index can fail the tier before any test runs.
+# Upgrade first: install leaves the image's older libraries in place, and a
+# rolling `rust` built against newer ones (libssl.so.4) cannot then link.
 RUN printf '%s\n' 'deb https://packages-cf.termux.dev/apt/termux-main stable main' > "$PREFIX/etc/apt/sources.list" \
     && apt-get -o Acquire::https::Timeout=30 -o Acquire::Retries=2 update \
+    && apt-get -o Acquire::https::Timeout=30 -o Acquire::Retries=2 \
+        -o Dpkg::Options::=--force-confnew full-upgrade -y \
     && apt-get -o Acquire::https::Timeout=30 -o Acquire::Retries=2 install -y rust
 
 # The suite takes every temp path from TMPDIR, because Termux has no /tmp
