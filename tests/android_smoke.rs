@@ -1,5 +1,7 @@
 //! The Android smoke consumer must run the artifact selected by its build.
 
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;

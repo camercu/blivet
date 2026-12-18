@@ -20,6 +20,7 @@
 //! The uncovered set is printed by `report_uncovered_requirements` (run with
 //! `--ignored --nocapture`) so closing gaps is a visible, deliberate act.
 
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
 // Printing that may panic is fine here: test output.
 #![allow(clippy::disallowed_macros)]
 

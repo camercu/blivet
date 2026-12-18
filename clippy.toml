@@ -1,3 +1,5 @@
+allow-unwrap-in-tests = true
+
 disallowed-methods = [
     { path = "nix::fcntl::open", reason = "may return a closed stdio slot that a later dup2 replaces; use steps::open_above_stdio (tests: allow it)" },
     { path = "std::fs::File::open", reason = "may return a closed stdio slot that a later dup2 replaces; use steps::open_above_stdio (tests: allow it)" },

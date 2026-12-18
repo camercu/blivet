@@ -1,3 +1,14 @@
+# Adjust for mutually exclusive or OS-specific features.
+features := "--all-features"
+
+# List available recipes.
+default:
+    @just --list
+
+# Auto-format all workspace crates.
+fmt:
+    cargo fmt --all
+
 # Git exports these to hooks, and no recipe tool should inherit them:
 # cargo-deny updates its advisory db with `git -C <db> fetch` and
 # `reset --hard FETCH_HEAD`, and -C does not override GIT_DIR. Inside a
@@ -62,9 +73,9 @@ build:
 
 # Build docs, private items too, with warnings denied.
 [group('build')]
-doc:
-    RUSTDOCFLAGS="-D warnings" cargo doc {{locked}} --no-deps
-    RUSTDOCFLAGS="-D warnings" cargo doc {{locked}} --no-deps --document-private-items
+doc *args:
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace {{features}} {{locked}} {{args}} --no-deps
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace {{features}} {{locked}} {{args}} --no-deps --document-private-items
 
 # Requires pandoc. @VERSION@ is filled from Cargo.toml's package version.
 #
@@ -85,15 +96,15 @@ docs-bless:
 # Check Rust formatting.
 [group('lint')]
 fmt-check:
-    cargo fmt --check
+    cargo fmt --all -- --check
 
 # --all-targets: without it clippy never compiles the test sources, which is
 # where a guard's own logic lives.
 #
 # Run clippy over every target with warnings denied.
 [group('lint')]
-lint:
-    {{cargo}} clippy {{locked}} --all-targets -- -D warnings
+lint *args:
+    {{cargo}} clippy --workspace --all-targets {{features}} {{locked}} {{args}} -- -D warnings
 
 # Not part of `check`: CI's `ci` job runs `check` on hosts without these
 # tools; the `lint-text` job runs this in the nix shell at shell.nix's pins.
@@ -148,7 +159,7 @@ machete:
 
 # Run all static checks.
 [group('check')]
-check: fmt-check lint lint-deny machete doc msrv-check check-cross check-non-unix check-no-default-features
+check: fmt-check lint test lint-deny machete doc msrv-check check-cross check-non-unix check-no-default-features
 
 # Fail if a dependency's rust-version exceeds the supported rustc floors.
 [group('check')]
@@ -180,9 +191,9 @@ check-no-default-features:
 #
 # Run tests (excludes ignored root/Linux tests).
 [group('test')]
-test:
-    RUSTFLAGS="-D warnings" {{cargo}} nextest run --profile gate {{locked}}
-    RUSTFLAGS="-D warnings" {{cargo}} test {{locked}} --doc
+test *args:
+    RUSTFLAGS="-D warnings" {{cargo}} nextest run --workspace {{features}} --profile gate {{locked}} {{args}}
+    RUSTFLAGS="-D warnings" {{cargo}} test --workspace {{features}} {{locked}} {{args}} --doc
 
 # Test the crate as unpacked from its published package.
 [group('test')]
@@ -294,7 +305,8 @@ semver-checks:
 
 # Run CI's Rust checks and tests, the fast tier (no Docker, no release checks).
 [group('ci')]
-ci: check test
+ci:
+    CARGO_LOCKED=--locked {{just_executable()}} check
 
 # Same pass/fail semantics as `ci`; prefer it when an agent runs the suite.
 #
@@ -305,7 +317,7 @@ ci-rtk:
 
 # Run the full CI suite including both container tiers and the release checks.
 [group('ci')]
-ci-full: check lint-text test package-test docker-test termux-test check-attribution test-release
+ci-full: check lint-text package-test docker-test termux-test check-attribution test-release
 
 # Needs full history: the scan refuses a shallow clone.
 #

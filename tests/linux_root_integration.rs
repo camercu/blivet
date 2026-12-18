@@ -3,6 +3,7 @@
 //! These tests are `#[ignore]` by default and run via `--include-ignored`
 //! inside the Docker container (which runs as root on Linux).
 
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
 // Printing that may panic is fine here: test output.
 #![allow(clippy::disallowed_macros)]
 
