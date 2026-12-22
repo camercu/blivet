@@ -1364,7 +1364,7 @@ on any change to it, so the rows only copied the snapshot.
   (both before `init`) → `setgid` → `setuid`.
 - R102. Output files opened in daemonization step 12 (before the
   identity switch).
-- R103. Fd closing: brute-force 3..rlim_cur, not `/proc/self/fd`.
+- R103. The fd closing fallback iterates 3..rlim_cur (see R135).
 - R104. Fd closing skips lockfile fd and notification pipe fd.
 - R105. `getrlimit` failure (fd-close fallback) reports `SystemError`.
 - R106. Individual `close()` errors silently ignored.
@@ -1451,9 +1451,8 @@ on any change to it, so the rows only copied the snapshot.
   the caller; the library never exits the caller's process.
 - R135. With `close_fds` true, open fds are enumerated via the
   platform fd directory where reliable (Linux and Android
-  `/proc/self/fd`, macOS `/dev/fd`); enumeration failure degrades to
-  the brute-force
-  3..rlim_cur fallback, never to skipping the step.
+  `/proc/self/fd`, macOS `/dev/fd`). If opening the directory or reading
+  any entry fails, discard the partial listing and use the R103 fallback.
 - R136. Validation rejects any configured path containing a NUL byte.
 - R137. A panic that unwinds past the signalling seam in the daemon
   process reports a failure to the parent via the notification pipe,

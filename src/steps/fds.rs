@@ -57,16 +57,29 @@ pub(crate) fn fds_to_close(max_fd: i32, skip_fds: &[i32]) -> impl Iterator<Item 
 pub(crate) fn list_open_fds() -> Option<Vec<i32>> {
     const FD_LIST_DIR: &str = env!("BLIVET_FD_DIR");
 
+    let entries = std::fs::read_dir(FD_LIST_DIR).ok()?;
     #[cfg(test)]
     if crate::steps::failpoints::FD_LISTING_UNAVAILABLE.injected() {
-        return None;
+        // A read can fail after opening the directory and yielding some fds.
+        let error = std::io::Error::from_raw_os_error(libc::EIO);
+        return collect_fds(entries.take(1).chain([Err(error)]));
     }
-    let entries = std::fs::read_dir(FD_LIST_DIR).ok()?;
-    Some(
-        entries
-            .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse().ok())
-            .collect(),
-    )
+    collect_fds(entries)
+}
+
+#[cfg(blivet_fd_dir)]
+fn collect_fds(
+    entries: impl Iterator<Item = std::io::Result<std::fs::DirEntry>>,
+) -> Option<Vec<i32>> {
+    let mut fds = Vec::new();
+    for entry in entries {
+        // A partial listing would leave inherited descriptors open across exec.
+        let name = entry.ok()?.file_name();
+        if let Some(fd) = name.to_str().and_then(|s| s.parse().ok()) {
+            fds.push(fd);
+        }
+    }
+    Some(fds)
 }
 
 #[cfg(not(blivet_fd_dir))]
