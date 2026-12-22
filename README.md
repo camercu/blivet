@@ -92,6 +92,11 @@ cargo add blivet --no-default-features   # the library without the CLI's parser
 The crate is `blivet`; the installed binary is `daemonize`. See
 [Library](#library) for the API, or [CLI](#cli) for command-line use.
 
+Do not install `daemonize` setuid or setgid. The caller chooses the program
+and the files to open. The CLI exits 77 if the real and effective user IDs
+differ or the real and effective group IDs differ. To start a service as
+another user, run the CLI as root and specify `-u`.
+
 The `cli` feature is on by default and carries `clap`, which the `daemonize`
 binary needs and the library does not. Turning it off takes a library-only
 build from 24 crates to 11; `cargo install blivet` is unaffected either way.

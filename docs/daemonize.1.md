@@ -196,7 +196,8 @@ The launcher uses these statuses, including categorized **sysexits.h** errors:
     of those files failed.
 
 **77** (EX_NOPERM)
-:   Permission denied for user or group switch.
+:   The real and effective user IDs or group IDs differ at launch, or
+    permission was denied for a user or group switch.
 
 # EXAMPLES
 
@@ -250,6 +251,12 @@ Set environment variables and working directory:
               -- /usr/bin/myapp
 
 # NOTES
+
+Do not install **daemonize** setuid or setgid. The caller controls the
+program and the paths that **daemonize** opens before switching users.
+At launch, each real ID must match its effective ID. This check also
+applies to wrappers that change only one ID. To switch users, start
+**daemonize** as root and use **-u**.
 
 **daemonize** **exec**(3)s *program*, replacing the process image and resetting
 all signal handlers to their default disposition. Consequently **daemonize**

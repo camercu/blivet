@@ -233,7 +233,8 @@ Cannot create lock file, PID file, or output file; or \f[B]chown\f[R](2)
 of those files failed.
 .TP
 \f[B]77\f[R] (EX_NOPERM)
-Permission denied for user or group switch.
+The real and effective user IDs or group IDs differ at launch, or
+permission was denied for a user or group switch.
 .SH EXAMPLES
 Run a program as a daemon with a PID file:
 .IP
@@ -300,6 +301,14 @@ daemonize \-c /srv/myapp \(rs
           \-\- /usr/bin/myapp
 .EE
 .SH NOTES
+Do not install \f[B]daemonize\f[R] setuid or setgid.
+The caller controls the program and the paths that \f[B]daemonize\f[R]
+opens before switching users.
+At launch, each real ID must match its effective ID.
+This check also applies to wrappers that change only one ID.
+To switch users, start \f[B]daemonize\f[R] as root and use
+\f[B]\-u\f[R].
+.PP
 \f[B]daemonize\f[R] \f[B]exec\f[R](3)s \f[I]program\f[R], replacing the
 process image and resetting all signal handlers to their default
 disposition.

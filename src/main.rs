@@ -1,9 +1,11 @@
 use std::ffi::{CString, OsStr, OsString};
+use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::Parser;
+use nix::unistd::{getegid, geteuid, getgid, getuid};
 
 use blivet::{ChangedState, DaemonConfig, DaemonizeError, ErrorKind};
 
@@ -13,7 +15,8 @@ use blivet::{ChangedState, DaemonConfig, DaemonizeError, ErrorKind};
     name = "daemonize",
     version,
     trailing_var_arg = true,
-    after_help = "Installed by the `blivet` crate (`cargo install blivet`).\n\
+    after_help = "Real and effective user IDs must match, as must group IDs.\n\
+                  Installed by the `blivet` crate (`cargo install blivet`).\n\
                   Home: https://github.com/camercu/blivet"
 )]
 struct Args {
@@ -95,6 +98,15 @@ fn parse_env_pair(s: &str) -> (String, String) {
     reason = "the CLI owns its diagnostic output"
 )]
 fn main() -> ExitCode {
+    // The caller chooses both the program and the files opened before -u or -g.
+    if getuid() != geteuid() || getgid() != getegid() {
+        let error = ErrorKind::PermissionDenied(
+            "daemonize requires matching real and effective user and group IDs".into(),
+        );
+        let _ = writeln!(std::io::stderr().lock(), "{error}");
+        return ExitCode::from(error.exit_code());
+    }
+
     let args = Args::parse();
 
     let mut config = DaemonConfig::new();

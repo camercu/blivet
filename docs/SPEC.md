@@ -872,6 +872,12 @@ Binary name: `daemonize`. Version from `Cargo.toml` via clap's
 `version` attribute. Description: "Run a program as a Unix daemon".
 Clap defaults for `--help` and `--version` are acceptable.
 
+Before parsing arguments, the CLI checks that the real and effective
+user IDs match and the real and effective group IDs match (R171). A
+setuid or setgid installation could otherwise let the caller choose a
+program and output paths with elevated privileges. This check applies
+only to the CLI. It precedes the configured identity switch.
+
 ### Flags
 
 daemonize(1) (`docs/daemonize.1.md`) describes each flag, and clap's
@@ -1687,3 +1693,7 @@ on any change to it, so the rows only copied the snapshot.
   needs no owner back and is not reported. A successful
   `notify_parent`, or one whose failure goes to the caller, keeps every
   change and closes the files the context held only to undo them.
+- R171. If the real and effective user IDs or the real and effective
+  group IDs differ at launch, the CLI exits with `PermissionDenied`
+  (77) before parsing arguments, opening configured files or running
+  the program.

@@ -104,6 +104,63 @@ fn is_root_on_linux() -> bool {
 // Identity switch tests (R27, R28, R29, R35)
 // ============================================================
 
+// Covers: R171
+#[test]
+#[ignore = "requires root and setpriv in the privileged Linux tier"]
+fn mismatched_launch_ids_are_rejected_before_parsing_help() {
+    if !is_root_on_linux() {
+        return;
+    }
+    let output = Command::new("setpriv")
+        .args(["--ruid", "testuser"])
+        .arg(daemonize_bin())
+        .arg("--help")
+        .output()
+        .expect("request help with distinct real and effective user IDs");
+    assert_eq!(output.status.code(), Some(77), "{output:?}");
+    assert!(
+        output.stdout.is_empty(),
+        "help was printed before the ID check"
+    );
+    assert!(String::from_utf8_lossy(&output.stderr).contains("real and effective"));
+}
+
+// Covers: R171
+#[test]
+#[ignore = "requires root and setpriv in the privileged Linux tier"]
+fn mismatched_launch_ids_refuse_the_command_before_opening_files() {
+    if !is_root_on_linux() {
+        return;
+    }
+
+    // Change one ID in the child without installing a setuid or setgid binary.
+    for ids in [
+        &["--ruid", "testuser"][..],
+        &["--rgid", "testgroup", "--keep-groups"],
+        &["--euid", "testuser"],
+        &["--egid", "testgroup", "--keep-groups"],
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("output");
+        std::fs::write(&log, b"original").unwrap();
+        let output = Command::new("setpriv")
+            .args(ids)
+            .arg(daemonize_bin())
+            .args(["-f", "-o"])
+            .arg(&log)
+            .args(["--", "/bin/true"])
+            .output()
+            .expect("run the CLI with distinct real and effective IDs");
+        assert_eq!(
+            output.status.code(),
+            Some(77),
+            "{ids:?} should be refused: {output:?}"
+        );
+        assert!(String::from_utf8_lossy(&output.stderr).contains("real and effective"));
+        assert_eq!(std::fs::read(&log).unwrap(), b"original", "{ids:?}");
+    }
+}
+
 // Covers: R27
 #[test]
 #[ignore]
