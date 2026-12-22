@@ -5,6 +5,18 @@ from 0.17.0 back were written by semantic-release; later ones by
 cocogitto.
 
 - - -
+## v0.18.0 - 2026-12-22
+#### Bug Fixes
+- (**ci**) resolve cargo-ndk before direct invocation - (267218c) - camercu
+- (**ci**) resolve cargo-ndk before direct invocation - (9b5e349) - camercu
+- <span style="background-color: #d73a49; color: white; padding: 2px 6px; border-radius: 3px; font-weight: bold; font-size: 0.85em;">BREAKING</span>(**cli**) refuse mismatched launch IDs - (4066c53) - camercu
+- (**fds**) discard incomplete descriptor listings - (067f7f4) - camercu
+- (**lints**) scope existing Rust exceptions - (3f73a98) - camercu
+- (**tests**) initialize the isolation flag portably - (00a6cde) - camercu
+- (**tests**) remove brittle unwrap expectations - (131effb) - camercu
+
+- - -
+
 ## v0.17.1 - 2026-12-16
 #### Bug Fixes
 - (**ci**) pass the Android test artifact explicitly - (f7e080f) - camercu
