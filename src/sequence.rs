@@ -26,7 +26,10 @@ use crate::{DaemonConfig, DaemonContext, DaemonizeError, ErrorKind, signals, ste
 /// to its caller. (The test `NullForker` does not fork, so test calls are
 /// sound for the fork.) If `close_fds` is enabled, the caller must uphold
 /// [`crate::daemonize_unchecked`]'s descriptor ownership contract.
-#[allow(unsafe_code)]
+#[expect(
+    unsafe_code,
+    reason = "the sequence uses unsafe process APIs under its documented caller obligations"
+)]
 pub(crate) unsafe fn daemonize_inner(
     config: &DaemonConfig,
     forker: &mut impl Forker,
@@ -40,7 +43,10 @@ pub(crate) unsafe fn daemonize_inner(
 /// # Safety
 ///
 /// As [`daemonize_inner`]. `init` runs inside the single-threaded window.
-#[allow(unsafe_code)]
+#[expect(
+    unsafe_code,
+    reason = "the sequence uses unsafe process APIs under its documented caller obligations"
+)]
 pub(crate) unsafe fn daemonize_inner_with<T>(
     config: &DaemonConfig,
     forker: &mut impl Forker,
@@ -155,7 +161,10 @@ fn panicked(payload: &(dyn std::any::Any + Send)) -> ErrorKind {
 /// No other thread may be running: step 17 calls `setenv` when the identity
 /// switch sets a user. If `close_fds` is enabled, no live owner or borrower
 /// may use a descriptor closed by the sweep.
-#[allow(unsafe_code)]
+#[expect(
+    unsafe_code,
+    reason = "the sequence uses unsafe process APIs under its documented caller obligations"
+)]
 unsafe fn run_post_fork<T>(
     config: &DaemonConfig,
     pipe_wr: &mut Option<NotifyChannel>,
@@ -188,7 +197,10 @@ unsafe fn run_post_fork<T>(
 /// # Safety
 ///
 /// As [`run_post_fork`].
-#[allow(unsafe_code)]
+#[expect(
+    unsafe_code,
+    reason = "the sequence uses unsafe process APIs under its documented caller obligations"
+)]
 unsafe fn run_steps<T>(
     config: &DaemonConfig,
     pipe_wr: &mut Option<NotifyChannel>,
@@ -387,7 +399,10 @@ mod tests {
     /// `NullForker::fork` returns a configured result without actually forking,
     /// so the `unsafe fn`'s single-threaded contract is vacuously satisfied —
     /// keeping the call sites free of per-test `unsafe` blocks.
-    #[allow(unsafe_code)]
+    #[expect(
+        unsafe_code,
+        reason = "the test calls an unsafe sequence entry point or raw Unix process API"
+    )]
     fn run_inner(
         config: &DaemonConfig,
         forker: &mut NullForker,
@@ -397,7 +412,10 @@ mod tests {
     }
 
     /// As [`run_inner`], with privileged `init`.
-    #[allow(unsafe_code)]
+    #[expect(
+        unsafe_code,
+        reason = "the test calls an unsafe sequence entry point or raw Unix process API"
+    )]
     fn run_inner_with<T>(
         config: &DaemonConfig,
         forker: &mut NullForker,
@@ -515,7 +533,10 @@ mod tests {
     /// and 10 changed them, even from init, as sigaction and sigprocmask are
     /// safe with other threads running.
     #[test]
-    #[allow(unsafe_code)]
+    #[expect(
+        unsafe_code,
+        reason = "the test calls an unsafe sequence entry point or raw Unix process API"
+    )]
     fn a_failed_foreground_start_restores_signals() {
         use nix::sys::signal::{SaFlags, SigAction, SigHandler, SigSet, Signal, sigaction};
         if !isolated() {
@@ -546,8 +567,14 @@ mod tests {
 
     // Covers: R164
     #[test]
-    #[allow(unsafe_code)]
-    #[allow(clippy::disallowed_methods)] // setenv thread safety: a one-thread subprocess
+    #[expect(
+        unsafe_code,
+        reason = "the test calls an unsafe sequence entry point or raw Unix process API"
+    )]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "setenv thread safety: a one-thread subprocess"
+    )]
     fn a_start_failing_before_init_restores_the_env() {
         if !isolated() {
             return;
@@ -764,7 +791,10 @@ mod tests {
     /// an init that leaves none free costs it nothing. A log it keeps,
     /// written to, is no rollback failure.
     #[test]
-    #[allow(clippy::disallowed_methods)] // init writes to fd 1, in a subprocess of its own
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "init writes to fd 1, in a subprocess of its own"
+    )]
     fn an_owner_is_given_back_with_no_descriptor_free() {
         if !isolated() {
             return;
@@ -844,7 +874,6 @@ mod tests {
     /// owner back.
     #[test]
     #[ignore = "needs root: the privileged tier runs it"]
-    #[allow(clippy::disallowed_methods)] // init writes to fd 1, in a subprocess of its own
     fn root_gives_a_file_its_owner_back_with_no_descriptor_free() {
         use std::os::unix::fs::MetadataExt;
         if !isolated() {
@@ -1028,7 +1057,10 @@ mod tests {
     /// device, which is skipped, so the unprivileged failure is setgid's; a
     /// chown through fd 1 would fail on the regular file first.
     #[test]
-    #[allow(clippy::disallowed_methods)] // init moves fd 1, in a subprocess of its own
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "init moves fd 1, in a subprocess of its own"
+    )]
     fn the_chown_follows_the_opened_output_not_fd_1() {
         if !isolated() {
             return;
@@ -1058,7 +1090,10 @@ mod tests {
     // Covers: R163
     #[test]
     #[ignore = "needs root: the privileged tier runs it"]
-    #[allow(clippy::disallowed_methods)] // init moves fd 1, in a subprocess of its own
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "init moves fd 1, in a subprocess of its own"
+    )]
     fn root_chowns_the_opened_output_not_what_init_put_on_fd_1() {
         use std::os::unix::fs::MetadataExt;
         if !isolated() {
@@ -1161,7 +1196,10 @@ mod tests {
     /// its own, already closed, directory descriptor, which no `BorrowedFd`
     /// may name.
     #[test]
-    #[allow(unsafe_code)]
+    #[expect(
+        unsafe_code,
+        reason = "the test calls an unsafe sequence entry point or raw Unix process API"
+    )]
     fn a_derived_lock_pidfile_is_written_through_the_lock() {
         if !isolated() {
             return;
@@ -3263,7 +3301,10 @@ mod tests {
 
     // Covers: R69, R122
     #[test]
-    #[allow(unsafe_code)]
+    #[expect(
+        unsafe_code,
+        reason = "the test calls an unsafe sequence entry point or raw Unix process API"
+    )]
     fn default_config_preserves_fds() {
         use std::os::fd::IntoRawFd;
 

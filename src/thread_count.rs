@@ -12,7 +12,15 @@
 //! elsewhere the checked entry points are deprecated stubs that never call in
 //! here.
 
-#![allow(unsafe_code)]
+#![cfg_attr(
+    any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "netbsd",
+        target_os = "openbsd"
+    ),
+    expect(unsafe_code, reason = "per-OS thread counts require kernel FFI")
+)]
 
 #[cfg(blivet_thread_count)]
 use crate::{DaemonConfig, DaemonizeError, ErrorKind};
@@ -94,7 +102,11 @@ fn parse_threads_line(status: &str) -> std::io::Result<usize> {
 // probes (`thread_count_is_readable`) in the tier that runs that OS.
 #[cfg(target_os = "macos")]
 #[cfg_attr(test, mutants::skip)] // not compiled on the Linux mutation run
-#[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)] // a struct size or mib length: a small constant
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    reason = "a struct size or mib length: a small constant"
+)]
 pub(crate) fn count() -> std::io::Result<usize> {
     // SAFETY: `proc_taskinfo` is a C struct of integers and arrays, for which
     // all-zero bytes are valid.
@@ -122,7 +134,10 @@ pub(crate) fn count() -> std::io::Result<usize> {
 
 #[cfg(target_os = "freebsd")]
 #[cfg_attr(test, mutants::skip)] // see the note above the macOS query
-#[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)] // a struct size or mib length: a small constant
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a struct size or mib length: a small constant"
+)]
 pub(crate) fn count() -> std::io::Result<usize> {
     // SAFETY: `kinfo_proc` is a C struct of integers and arrays, for which
     // all-zero bytes are valid.
@@ -155,7 +170,11 @@ pub(crate) fn count() -> std::io::Result<usize> {
 
 #[cfg(target_os = "netbsd")]
 #[cfg_attr(test, mutants::skip)] // see the note above the macOS query
-#[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)] // a struct size or mib length: a small constant
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    reason = "a struct size or mib length: a small constant"
+)]
 pub(crate) fn count() -> std::io::Result<usize> {
     // SAFETY: `kinfo_proc2` is a C struct of integers and arrays, for which
     // all-zero bytes are valid.
@@ -190,7 +209,11 @@ pub(crate) fn count() -> std::io::Result<usize> {
 
 #[cfg(target_os = "openbsd")]
 #[cfg_attr(test, mutants::skip)] // see the note above the macOS query
-#[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)] // a struct size or mib length: a small constant
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    reason = "a struct size or mib length: a small constant"
+)]
 pub(crate) fn count() -> std::io::Result<usize> {
     let elem = std::mem::size_of::<libc::kinfo_proc>();
 

@@ -21,7 +21,6 @@
 //! crate, which `just package-test` does.
 
 // Printing that may panic is fine here: test output.
-#![allow(clippy::disallowed_macros)]
 
 use std::path::{Path, PathBuf};
 
@@ -138,6 +137,10 @@ const BLESS_ENV: &str = "__BLIVET_DOCS_BLESS";
 /// Rewrite the machine-owned cells. Run by `just docs-bless`.
 #[test]
 #[ignore = "writes to the repository; run it with `just docs-bless`"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "the test reports its explicit outcome to the harness"
+)]
 fn bless_generated_doc_cells() {
     if std::env::var(BLESS_ENV).is_err() {
         println!("not blessing: {BLESS_ENV} is unset, so this is not `just docs-bless`");

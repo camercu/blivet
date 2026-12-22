@@ -273,7 +273,10 @@ use forker::RealForker;
 /// more specific variant, such as creating the notification channel with
 /// no descriptor free, returns `SystemError`.
 #[cfg(unix)]
-#[allow(unsafe_code)]
+#[expect(
+    unsafe_code,
+    reason = "the unchecked entry point forwards caller obligations to the unsafe sequence"
+)]
 pub unsafe fn daemonize_unchecked(config: &DaemonConfig) -> Result<DaemonContext, DaemonizeError> {
     config.validate()?;
     // SAFETY: the caller provides single-threadedness and descriptor ownership.
@@ -298,7 +301,10 @@ pub unsafe fn daemonize_unchecked(config: &DaemonConfig) -> Result<DaemonContext
 /// daemon mode. Either way the start is rolled back as for any failed step,
 /// the pidfile it wrote removed included.
 #[cfg(unix)]
-#[allow(unsafe_code)]
+#[expect(
+    unsafe_code,
+    reason = "the unchecked entry point forwards caller obligations to the unsafe sequence"
+)]
 pub unsafe fn daemonize_with_unchecked<T>(
     config: &DaemonConfig,
     init: impl FnOnce() -> Result<T, DaemonizeError>,
@@ -340,7 +346,10 @@ pub unsafe fn daemonize_with_unchecked<T>(
 pub fn daemonize(config: &DaemonConfig) -> Result<DaemonContext, DaemonizeError> {
     reject_fd_sweep(config, "daemonize_unchecked")?;
     thread_count::assert_single_threaded("daemonize");
-    #[allow(unsafe_code)]
+    #[expect(
+        unsafe_code,
+        reason = "the checked entry point calls the unsafe sequence after its runtime checks"
+    )]
     // SAFETY: verified single-threaded with the sweep disabled. There is no
     // init to start a thread before the identity switch.
     unsafe {
@@ -406,7 +415,10 @@ pub fn daemonize_with<T>(
 ) -> Result<(DaemonContext, T), DaemonizeError> {
     reject_fd_sweep(config, "daemonize_with_unchecked")?;
     thread_count::assert_single_threaded("daemonize_with");
-    #[allow(unsafe_code)]
+    #[expect(
+        unsafe_code,
+        reason = "the checked entry point calls the unsafe sequence after its runtime checks"
+    )]
     // SAFETY: verified single-threaded with the sweep disabled. `checked_init`
     // checks again before an identity switch to a user calls `setenv`.
     unsafe {

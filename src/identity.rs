@@ -127,7 +127,10 @@ impl ResolvedIdentity {
     ///
     /// Returns `ErrorKind::PermissionDenied` if `setgid` or `setuid`
     /// fails.
-    #[allow(unsafe_code)]
+    #[expect(
+        unsafe_code,
+        reason = "environment mutation requires the documented single-threaded identity switch"
+    )]
     pub(crate) unsafe fn switch_to(&self) -> Result<(), DaemonizeError> {
         #[cfg(test)]
         crate::test_support::assert_isolated("the identity switch");
@@ -165,7 +168,10 @@ impl ResolvedIdentity {
             ] {
                 // SAFETY: this function's contract requires a single thread,
                 // so the `setenv` cannot race another thread's `environ` read.
-                #[allow(clippy::disallowed_methods)]
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the operation is confined to the documented single-threaded safety boundary"
+                )]
                 // setenv thread safety: single thread, per the contract
                 unsafe {
                     std::env::set_var(key, value)

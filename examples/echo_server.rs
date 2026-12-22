@@ -19,9 +19,6 @@
 //! cargo run --example echo_server -- --foreground
 //! ```
 
-// Printing that may panic is fine here: an example program, not the library.
-#![allow(clippy::disallowed_macros)]
-
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
@@ -41,6 +38,7 @@ fn temp_path(name: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(name)
 }
 
+#[expect(clippy::disallowed_macros, reason = "example server diagnostics")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let foreground = std::env::args().any(|a| a == "--foreground");
 

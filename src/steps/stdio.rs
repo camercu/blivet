@@ -33,7 +33,10 @@ pub(crate) struct Collision {
 /// Opens `path` close-on-exec, never on fd 0, 1 or 2 (see [`above_stdio`]).
 /// Every file the sequence opens and holds goes through here; clippy.toml
 /// bans the other ways to open one.
-#[allow(clippy::disallowed_methods)] // the one place a bare open is allowed
+#[expect(
+    clippy::disallowed_methods,
+    reason = "stdio preparation owns the open and relocates it above stdio"
+)]
 pub(crate) fn open_above_stdio<P: ?Sized + nix::NixPath>(
     path: &P,
     flags: OFlag,
@@ -101,7 +104,6 @@ const OPEN_ATTEMPTS: usize = 8;
 /// so the caller can report the failure to the parent rather than crashing.
 /// Each slot's token goes in `ledger` as the slot moves, so a failure part
 /// way leaves the slots already moved for the ledger to put back.
-#[allow(clippy::disallowed_methods)] // a stdio mover; asserts isolation under test
 pub(crate) fn redirect_to_devnull(
     stdout_stderr: bool,
     ledger: &mut Ledger,
@@ -335,7 +337,7 @@ impl StdioSlot {
         }
     }
 
-    #[allow(clippy::disallowed_methods)] // the one stdio mover
+    #[expect(clippy::disallowed_methods, reason = "the one stdio mover")]
     fn dup2(self, source: impl AsFd) -> Result<(), nix::errno::Errno> {
         #[cfg(test)]
         crate::test_support::assert_isolated("StdioSlot::dup2");
@@ -677,7 +679,10 @@ mod tests {
 
     // Covers: R7, R8
     #[test]
-    #[allow(clippy::disallowed_methods)] // a test probe; no stdio slot is in play
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test probe; no stdio slot is in play"
+    )]
     fn redirect_to_devnull_succeeds() {
         use nix::sys::stat::fstat;
 
@@ -706,7 +711,10 @@ mod tests {
     /// With stdin closed, `open("/dev/null")` hands back fd 0 itself. The
     /// redirect must still leave fd 0 open on /dev/null afterwards.
     #[test]
-    #[allow(clippy::disallowed_methods)] // a test probe; no stdio slot is in play
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test probe; no stdio slot is in play"
+    )]
     fn redirect_to_devnull_into_a_closed_stdin_slot() {
         use nix::sys::stat::fstat;
 
@@ -727,7 +735,10 @@ mod tests {
 
     // Covers: R7
     #[test]
-    #[allow(clippy::disallowed_methods)] // a test probe; no stdio slot is in play
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test probe; no stdio slot is in play"
+    )]
     fn redirect_to_devnull_foreground_preserves_stdout_stderr() {
         if !isolated() {
             return;
@@ -1069,7 +1080,10 @@ mod tests {
     /// With stdout closed, `open` hands back fd 1 itself. The redirect must
     /// still leave fd 1 pointing at the file afterwards, not closed.
     #[test]
-    #[allow(clippy::disallowed_methods)] // writes the redirect's file, not the channel
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "writes the redirect's file, not the channel"
+    )]
     fn execute_redirect_into_a_closed_stdout_slot() {
         if !isolated() {
             return;
@@ -1089,7 +1103,10 @@ mod tests {
     /// source out of: with stderr closed, the redirect must leave fd 2 open on
     /// the file.
     #[test]
-    #[allow(clippy::disallowed_methods)] // writes the redirect's file, not the channel
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "writes the redirect's file, not the channel"
+    )]
     fn execute_redirect_into_a_closed_stderr_slot() {
         if !isolated() {
             return;
@@ -1107,7 +1124,10 @@ mod tests {
 
     // Covers: R146
     #[test]
-    #[allow(clippy::disallowed_methods)] // a test's own descriptor, not the sequence's
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own descriptor, not the sequence's"
+    )]
     fn execute_redirect_refuses_an_owned_file_before_truncating_it() {
         if !isolated() {
             return;

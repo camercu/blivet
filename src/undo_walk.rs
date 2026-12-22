@@ -16,7 +16,10 @@ extern "C" fn caller_handler(_: libc::c_int) {}
 
 /// Gives the caller state each step would visibly change: a handler, a blocked
 /// signal, a umask the config does not ask for.
-#[allow(unsafe_code)]
+#[expect(
+    unsafe_code,
+    reason = "the rollback test installs signal dispositions through raw Unix APIs"
+)]
 fn caller_state() {
     use nix::sys::signal::{SaFlags, SigAction, SigHandler, SigSet, Signal, sigaction};
     let handler = SigAction::new(
@@ -39,7 +42,10 @@ fn caller_state() {
 /// The same for the real-time signals above 31, which a snapshot that read
 /// only the classic ones would miss.
 #[cfg(any(target_os = "linux", target_os = "android"))]
-#[allow(unsafe_code)]
+#[expect(
+    unsafe_code,
+    reason = "the rollback test installs signal dispositions through raw Unix APIs"
+)]
 fn realtime_caller_state() {
     let handled = libc::SIGRTMIN();
     let blocked = libc::SIGRTMIN() + 1;
@@ -77,8 +83,11 @@ fn walk(config: &DaemonConfig, dir: &std::path::Path) {
     for n in 1.. {
         failpoints::fail_at_checkpoint(n);
         let mut init_ran = false;
+        #[expect(
+            unsafe_code,
+            reason = "the rollback test calls the unsafe sequence with a nonforking test forker"
+        )]
         // SAFETY: NullForker does not fork.
-        #[allow(unsafe_code)]
         let result = unsafe {
             crate::sequence::daemonize_inner_with(
                 config,
@@ -144,8 +153,11 @@ fn walk_daemon(config: &DaemonConfig, dir: &std::path::Path) {
         failpoints::fail_at_checkpoint(n);
         let mut forker = NullForker::both_child_with_reader();
         let exited = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            #[expect(
+                unsafe_code,
+                reason = "the rollback test calls the unsafe sequence with a nonforking test forker"
+            )]
             // SAFETY: NullForker does not fork.
-            #[allow(unsafe_code)]
             unsafe {
                 crate::sequence::daemonize_inner_with(config, &mut forker, || Ok(()))
             }

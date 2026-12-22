@@ -18,7 +18,13 @@ use crate::error::{ChangedState, ErrorKind, RestoreFailure};
 /// `mode` is an octal permission value (validated `<= 0o7777` by
 /// [`DaemonConfig::validate`](crate::DaemonConfig::validate)); the cast to
 /// `mode_t` is therefore lossless.
-#[allow(clippy::cast_possible_truncation)] // validated <= 0o7777; mode_t is u16 on macOS and FreeBSD
+#[cfg_attr(
+    any(target_os = "macos", target_os = "freebsd"),
+    expect(
+        clippy::cast_possible_truncation,
+        reason = "the validated umask fits the platform mode_t"
+    )
+)]
 pub(crate) fn set_umask(mode: u32, ledger: &mut Ledger) -> Result<(), ErrorKind> {
     #[cfg(test)]
     crate::test_support::assert_isolated("set_umask");
@@ -125,8 +131,14 @@ impl SignalMask {
 /// [`DaemonConfig::validate`](crate::DaemonConfig::validate) (R36, R138).
 ///
 /// The token restores only before `init`: it calls `setenv` too.
-#[allow(unsafe_code)]
-#[allow(clippy::disallowed_methods)] // setenv thread safety: single thread, per the contract
+#[expect(
+    unsafe_code,
+    reason = "process-wide mutations require the documented single-threaded boundary"
+)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "setenv thread safety: single thread, per the contract"
+)]
 pub(crate) fn set_env_vars(env: &[(String, String)], ledger: &mut Ledger) -> Result<(), ErrorKind> {
     #[cfg(test)]
     crate::test_support::assert_isolated("set_env_vars");
@@ -153,8 +165,14 @@ pub(crate) struct EnvVars(Vec<(String, Option<OsString>)>);
 impl EnvVars {
     /// Latest first, so a key set twice ends at the value it had before
     /// either. Single-threaded, as `set_env_vars`.
-    #[allow(unsafe_code)]
-    #[allow(clippy::disallowed_methods)] // setenv thread safety: before init, single thread
+    #[expect(
+        unsafe_code,
+        reason = "process-wide mutations require the documented single-threaded boundary"
+    )]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "setenv thread safety: before init, single thread"
+    )]
     pub(crate) fn restore(self) {
         for (key, value) in self.0.into_iter().rev() {
             match value {
@@ -228,7 +246,6 @@ mod tests {
     }
 
     #[test]
-    #[allow(unsafe_code)]
     fn set_env_vars_applies() {
         if !crate::test_support::isolated() {
             return;
@@ -243,7 +260,6 @@ mod tests {
     }
 
     #[test]
-    #[allow(unsafe_code)]
     fn set_env_vars_last_write_wins() {
         if !crate::test_support::isolated() {
             return;

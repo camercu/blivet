@@ -1,6 +1,3 @@
-// The CLI prints its own diagnostics; a panic on a failed write is fine here.
-#![allow(clippy::disallowed_macros)]
-
 use std::ffi::{CString, OsStr, OsString};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
@@ -93,6 +90,10 @@ fn parse_env_pair(s: &str) -> (String, String) {
     }
 }
 
+#[expect(
+    clippy::disallowed_macros,
+    reason = "the CLI owns its diagnostic output"
+)]
 fn main() -> ExitCode {
     let args = Args::parse();
 
@@ -202,7 +203,7 @@ fn main() -> ExitCode {
     // (and chowning the pidfile, lockfile, and logs to them first).
     // SAFETY: the CLI runs on its initial thread and owns no descriptors
     // outside stdio. It can sweep descriptors inherited from its launcher.
-    #[allow(unsafe_code)]
+
     let mut ctx = match unsafe { blivet::daemonize_unchecked(&config) } {
         Ok(ctx) => ctx,
         Err(e) => {

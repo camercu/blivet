@@ -89,7 +89,10 @@ pub(crate) fn list_open_fds() -> Option<Vec<i32>> {
 ///
 /// # Safety
 /// No live owner or borrower may refer to a descriptor this closes.
-#[allow(unsafe_code)]
+#[expect(
+    unsafe_code,
+    reason = "closing inherited descriptors requires the caller to relinquish their ownership"
+)]
 pub(crate) unsafe fn close_inherited_fds(skip_fds: &[i32]) -> Result<(), ErrorKind> {
     #[cfg(test)]
     crate::test_support::assert_isolated("close_inherited_fds");
@@ -222,8 +225,14 @@ mod tests {
     /// Closes every fd it was not told to keep, and keeps the ones it was.
     ///
     /// Closes fds process-wide, so only an isolated subprocess may call it.
-    #[allow(clippy::disallowed_methods)] // a test pipe or file, not the channel: SIGPIPE cannot hit it
-    #[allow(unsafe_code)]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test pipe or file, not the channel: SIGPIPE cannot hit it"
+    )]
+    #[expect(
+        unsafe_code,
+        reason = "closing inherited descriptors requires the caller to relinquish their ownership"
+    )]
     fn assert_closes_all_but_skipped() {
         let (rd, wr) = crate::test_support::make_pipe();
         // A second pipe deliberately left out of the skip list: it must be

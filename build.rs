@@ -18,7 +18,6 @@
 //! written from `BLIVET_PLATFORMS` by `tests/docgen.rs`.
 
 // Printing that may panic is fine here: a build script reports through cargo:: lines on stdout.
-#![allow(clippy::disallowed_macros)]
 
 /// Where a platform's live thread count is read from.
 ///
@@ -196,6 +195,7 @@ const PLATFORMS: &[Platform] = &[
     },
 ];
 
+#[expect(clippy::disallowed_macros, reason = "emit Cargo build directives")]
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
 

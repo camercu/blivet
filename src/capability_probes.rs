@@ -233,8 +233,14 @@ fn faccessat_rejects_at_eaccess() {
 #[cfg(blivet_sock_cloexec)]
 // Covers: R139
 #[test]
-#[allow(unsafe_code)]
-#[allow(clippy::disallowed_methods)] // probes the raw call the channel makes
+#[expect(
+    unsafe_code,
+    reason = "the capability probe exercises raw kernel behavior directly"
+)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "probes the raw call the channel makes"
+)]
 fn socketpair_takes_sock_cloexec() {
     use nix::fcntl::{FcntlArg, FdFlag, fcntl};
     use std::os::fd::{FromRawFd, OwnedFd};

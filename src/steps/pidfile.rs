@@ -8,7 +8,7 @@ use nix::fcntl::{Flock, FlockArg, OFlag};
 use nix::sys::stat::{Mode, fstat};
 use nix::unistd::Whence;
 
-use super::*;
+use super::{open_above_stdio, open_creating};
 use crate::error::ErrorKind;
 use crate::file_identity::{
     FileId, file_id, is_symlink, lstat_if_named, paths_same, stat_if_named,
@@ -258,7 +258,10 @@ fn inject_pidfile_write_failure() -> Result<(), ErrorKind> {
 }
 
 /// Write all bytes to a file descriptor, looping on partial writes.
-#[allow(clippy::disallowed_methods)] // the pidfile, a regular file: SIGPIPE cannot hit it
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the pidfile, a regular file: SIGPIPE cannot hit it"
+)]
 fn write_all_fd(fd: impl AsFd, buf: &[u8]) -> Result<(), nix::errno::Errno> {
     let fd = fd.as_fd();
     let mut written = 0;

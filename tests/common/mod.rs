@@ -8,7 +8,6 @@
 //! so an unused item here reports which crate included it, not that the item
 //! is dead. `tests/helpers/mod.rs` carries the same allowance for the same
 //! reason.
-#![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
 

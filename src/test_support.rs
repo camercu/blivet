@@ -120,7 +120,13 @@ fn current_test_name() -> String {
 /// inside the test binary. A caller that expects the child to fail, or to die
 /// on a signal, still gets its own verdict from the returned [`Output`]; this
 /// only rules out the child having run nothing.
-#[allow(clippy::missing_const_for_thread_local)] // RERAN is const; the lint misfires on Android
+#[cfg_attr(
+    any(target_os = "android", target_os = "illumos"),
+    expect(
+        clippy::missing_const_for_thread_local,
+        reason = "RERAN is already const; the TLS lint misfires on these targets"
+    )
+)]
 fn rerun(test_name: &str, arg: Option<&OsStr>) -> Output {
     // libtest runs each test on a thread of its own, so this is per test.
     thread_local! {
@@ -233,17 +239,23 @@ pub(crate) fn open_fds_above_stdio() -> Vec<(std::os::fd::RawFd, crate::file_ide
 /// Points every descriptor above stdio open on the file at `path` at
 /// `/dev/null` instead, so a token holding one restores from the wrong file.
 /// Closing it would trip the owner's I/O-safety check.
-#[allow(unsafe_code)]
+#[expect(
+    unsafe_code,
+    reason = "the test helper calls raw Unix descriptor or signal APIs"
+)]
 pub(crate) fn swap_out_fds_open_on(path: &std::path::Path) {
     assert_isolated("swap_out_fds_open_on");
     let target = crate::file_identity::FileId::of(&nix::sys::stat::stat(path).unwrap());
-    #[allow(clippy::disallowed_methods)] // a test's own file, held across no dup2
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own file, held across no dup2"
+    )]
     let null = std::fs::File::open("/dev/null").unwrap();
     for (fd, _) in open_fds_above_stdio()
         .into_iter()
         .filter(|&(_, id)| id == target)
     {
-        #[allow(clippy::disallowed_methods)] // swaps the file under a held fd
+        #[expect(clippy::disallowed_methods, reason = "swaps the file under a held fd")]
         // SAFETY: `dup2` touches no memory; the owner keeps an open fd.
         let swapped = unsafe { libc::dup2(std::os::fd::AsRawFd::as_raw_fd(&null), fd) };
         assert_eq!(swapped, fd, "could not swap out fd {fd}");
@@ -254,7 +266,10 @@ pub(crate) fn swap_out_fds_open_on(path: &std::path::Path) {
 ///
 /// For tests of what lands in a freed stdio slot. Closing stdio changes the
 /// process, so this asserts it runs in its own.
-#[allow(unsafe_code)]
+#[expect(
+    unsafe_code,
+    reason = "the test helper calls raw Unix descriptor or signal APIs"
+)]
 pub(crate) fn with_fds_closed<R>(closed: &[i32], f: impl FnOnce() -> R) -> R {
     assert_isolated("with_fds_closed");
     let saved: Vec<std::os::fd::OwnedFd> = closed
@@ -270,7 +285,7 @@ pub(crate) fn with_fds_closed<R>(closed: &[i32], f: impl FnOnce() -> R) -> R {
     }
     let result = f();
     for (&fd, copy) in closed.iter().zip(&saved) {
-        #[allow(clippy::disallowed_methods)] // puts back the slots it closed
+        #[expect(clippy::disallowed_methods, reason = "puts back the slots it closed")]
         // SAFETY: `dup2` onto a closed slot touches no memory, and no handle
         // owns the slot.
         let put_back = unsafe { libc::dup2(std::os::fd::AsRawFd::as_raw_fd(copy), fd) };
@@ -347,7 +362,10 @@ pub(crate) type SignalAction = (i32, usize, i32, Vec<i32>);
 
 /// Every signal's action, and the signals the thread blocks, real-time ones
 /// included.
-#[allow(unsafe_code)]
+#[expect(
+    unsafe_code,
+    reason = "the test helper calls raw Unix descriptor or signal APIs"
+)]
 pub(crate) fn signal_state() -> (Vec<SignalAction>, Vec<i32>) {
     // The members of `set` among 1..=64; `sigismember` rejects the rest.
     let members = |set: &libc::sigset_t| -> Vec<i32> {
@@ -550,7 +568,10 @@ mod tests {
     /// The parent fails when its child does: otherwise every isolated test
     /// passes whatever its body asserts. The child exits rather than panics,
     /// so its own libtest verdict plays no part.
-    #[allow(clippy::disallowed_macros)] // the child's output is the subject
+    #[expect(
+        clippy::disallowed_macros,
+        reason = "the child's output is the subject"
+    )]
     #[test]
     fn a_failing_isolated_body_fails_the_parent() {
         match std::panic::catch_unwind(isolated) {
@@ -661,7 +682,7 @@ mod tests {
         assert!(output.status.success(), "{}", subprocess_report(&output));
     }
 
-    #[allow(clippy::disallowed_methods)] // the harness keeps stdio open
+    #[expect(clippy::disallowed_methods, reason = "the harness keeps stdio open")]
     #[test]
     fn an_isolated_test_runs_its_body_in_a_child_process() {
         let ran = |pid: u32| tmp_dir().join(format!("blivet-isolated-ran-{pid}"));
@@ -694,8 +715,14 @@ mod tests {
     /// counts as shared: an entry point that lost its guard changes this child,
     /// not the harness every other test runs in.
     #[test]
-    #[allow(unsafe_code)]
-    #[allow(clippy::disallowed_methods)] // setenv: the child runs this test alone
+    #[expect(
+        unsafe_code,
+        reason = "the isolated test changes its subprocess marker through unsafe set_var"
+    )]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "setenv: the child runs this test alone"
+    )]
     fn every_guarded_entry_point_refuses_the_shared_test_process() {
         if !isolated() {
             return;

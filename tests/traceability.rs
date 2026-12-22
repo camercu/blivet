@@ -22,11 +22,18 @@
 
 #![expect(clippy::unwrap_used, reason = "integration test helpers")]
 // Printing that may panic is fine here: test output.
-#![allow(clippy::disallowed_macros)]
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
+#[expect(
+    clippy::allow_attributes,
+    reason = "each integration crate consumes a different subset of these helpers"
+)]
+#[allow(
+    dead_code,
+    reason = "the same helper module is compiled independently by integration crates with different needs"
+)]
 mod common;
 use common::rust_files;
 
@@ -187,6 +194,10 @@ fn requirement_coverage_does_not_regress() {
 
 #[test]
 #[ignore = "informational: run with --ignored --nocapture to see the gap"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "the test reports its explicit outcome to the harness"
+)]
 fn report_uncovered_requirements() {
     let spec = spec_requirements();
     let covered = covered_requirements();

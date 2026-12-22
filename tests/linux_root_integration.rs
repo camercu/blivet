@@ -5,8 +5,15 @@
 
 #![expect(clippy::unwrap_used, reason = "integration test helpers")]
 // Printing that may panic is fine here: test output.
-#![allow(clippy::disallowed_macros)]
 
+#[expect(
+    clippy::allow_attributes,
+    reason = "each integration crate consumes a different subset of these helpers"
+)]
+#[allow(
+    dead_code,
+    reason = "the same helper module is compiled independently by integration crates with different needs"
+)]
 mod helpers;
 
 use helpers::*;
@@ -79,6 +86,10 @@ fn is_root_on_linux() -> bool {
 // Covers: R27
 #[test]
 #[ignore]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "the test reports its explicit outcome to the harness"
+)]
 fn user_switch_sets_uid_and_gid() {
     if !is_root_on_linux() {
         eprintln!("skipping: requires root on Linux");
@@ -146,6 +157,10 @@ fn user_switch_sets_uid_and_gid() {
 // Covers: R28, R29
 #[test]
 #[ignore]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "the test reports its explicit outcome to the harness"
+)]
 fn user_switch_sets_env_vars() {
     if !is_root_on_linux() {
         eprintln!("skipping: requires root on Linux");
@@ -212,6 +227,10 @@ fn user_switch_sets_env_vars() {
 // Covers: R10, R64, R71
 #[test]
 #[ignore]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "the test reports its explicit outcome to the harness"
+)]
 fn output_file_owned_by_target_user() {
     if !is_root_on_linux() {
         eprintln!("skipping: requires root on Linux");
@@ -350,6 +369,10 @@ fn daemon_cwd_via_proc() {
 // Covers: R27, R59
 #[test]
 #[ignore]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "the test reports its explicit outcome to the harness"
+)]
 fn user_switch_sets_supplementary_groups() {
     if !is_root_on_linux() {
         eprintln!("skipping: requires root on Linux");
@@ -417,6 +440,10 @@ fn user_switch_sets_supplementary_groups() {
 // Covers: R51
 #[test]
 #[ignore]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "the test reports its explicit outcome to the harness"
+)]
 fn user_switch_nonexistent_user_fails() {
     if !is_root_on_linux() {
         eprintln!("skipping: requires root on Linux");
@@ -444,6 +471,10 @@ fn user_switch_nonexistent_user_fails() {
 // Covers: R61
 #[test]
 #[ignore]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "the test reports its explicit outcome to the harness"
+)]
 fn group_only_switch_sets_gid() {
     if !is_root_on_linux() {
         eprintln!("skipping: requires root on Linux");
@@ -489,6 +520,10 @@ fn group_only_switch_sets_gid() {
 // Covers: R60, R70
 #[test]
 #[ignore]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "the test reports its explicit outcome to the harness"
+)]
 fn user_and_group_switch_sets_independent_gid() {
     if !is_root_on_linux() {
         eprintln!("skipping: requires root on Linux");
@@ -546,6 +581,10 @@ fn user_and_group_switch_sets_independent_gid() {
 // contains testuser's primary GID even when the effective GID is testgroup.
 #[test]
 #[ignore]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "the test reports its explicit outcome to the harness"
+)]
 fn user_and_group_switch_seeds_supplementary_from_user() {
     if !is_root_on_linux() {
         eprintln!("skipping: requires root on Linux");
@@ -618,6 +657,10 @@ fn user_and_group_switch_seeds_supplementary_from_user() {
 // Covers: R51
 #[test]
 #[ignore]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "the test reports its explicit outcome to the harness"
+)]
 fn nonexistent_group_fails_with_exit_67() {
     if !is_root_on_linux() {
         eprintln!("skipping: requires root on Linux");
@@ -640,6 +683,10 @@ fn nonexistent_group_fails_with_exit_67() {
 // Covers: R63
 #[test]
 #[ignore]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "the test reports its explicit outcome to the harness"
+)]
 fn numeric_uid_switch() {
     if !is_root_on_linux() {
         eprintln!("skipping: requires root on Linux");

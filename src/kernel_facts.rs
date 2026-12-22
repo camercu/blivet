@@ -8,8 +8,14 @@
 //! They call the system directly, not through the code they protect, so a bug
 //! there cannot make its own probe pass.
 
-#![allow(unsafe_code)]
-#![allow(clippy::disallowed_methods)] // probes make their own socket pairs
+#![expect(
+    unsafe_code,
+    reason = "kernel behavior probes must exercise raw FFI independently"
+)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "probes make their own socket pairs"
+)]
 
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 

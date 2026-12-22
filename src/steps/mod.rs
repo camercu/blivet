@@ -110,7 +110,10 @@ pub(crate) mod failpoints {
         UNLINKS_BEFORE_LOCK.store(left - 1, Ordering::Relaxed);
         std::fs::remove_file(path).unwrap();
         if RECREATE_AFTER_UNLINK.load(Ordering::Relaxed) {
-            #[allow(clippy::disallowed_methods)] // a test's stand-in for another instance
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a test's stand-in for another instance"
+            )]
             std::fs::File::create(path).unwrap();
         }
     }

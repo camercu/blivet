@@ -157,8 +157,11 @@ fn spent() -> io::Error {
 /// (R107): from creation where `socketpair` takes `SOCK_CLOEXEC`, else by a
 /// second step that a subprocess spawned on another thread in between can
 /// beat. The caller moves the ends above stdio.
-#[allow(unsafe_code)]
-#[allow(clippy::disallowed_methods)] // the one place it is allowed
+#[expect(unsafe_code, reason = "the channel operation requires raw socket FFI")]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "channel creation owns its socket pair before moving it above stdio"
+)]
 pub(crate) fn channel() -> io::Result<(OwnedFd, OwnedFd)> {
     #[cfg(blivet_sock_cloexec)]
     let kind = libc::SOCK_STREAM | libc::SOCK_CLOEXEC;
@@ -183,7 +186,7 @@ pub(crate) fn channel() -> io::Result<(OwnedFd, OwnedFd)> {
     Ok((launcher, daemon))
 }
 
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "the channel operation requires raw socket FFI")]
 fn shutdown(fd: BorrowedFd<'_>, how: libc::c_int) -> io::Result<()> {
     // SAFETY: `fd` is a live descriptor for the borrow's lifetime.
     let ret = unsafe { libc::shutdown(fd.as_raw_fd(), how) };
@@ -200,7 +203,7 @@ fn shutdown(fd: BorrowedFd<'_>, how: libc::c_int) -> io::Result<()> {
 struct ChannelWriter<'a>(BorrowedFd<'a>);
 
 impl Write for ChannelWriter<'_> {
-    #[allow(unsafe_code)]
+    #[expect(unsafe_code, reason = "the channel operation requires raw socket FFI")]
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         // SAFETY: `buf` is valid for `buf.len()` bytes, and the descriptor
         // is live for the borrow's lifetime.
@@ -659,7 +662,7 @@ mod tests {
         }
         let wr = writer_with_no_reader();
         let err_wr = writer_with_no_reader();
-        #[allow(clippy::disallowed_methods)] // the test's own process
+        #[expect(clippy::disallowed_methods, reason = "the test's own process")]
         nix::unistd::dup2_stderr(err_wr).unwrap();
 
         let reported = std::panic::catch_unwind(|| {
@@ -685,7 +688,10 @@ mod tests {
     /// it to. A raised one arrives within microseconds; the wait only gives a
     /// regression time to show, so a correct send can never fail this test.
     #[test]
-    #[allow(unsafe_code)]
+    #[expect(
+        unsafe_code,
+        reason = "the isolated test installs a SIGPIPE handler through unsafe sigaction"
+    )]
     fn a_send_to_a_gone_launcher_raises_no_sigpipe() {
         use std::sync::atomic::{AtomicBool, Ordering};
         static RAISED: AtomicBool = AtomicBool::new(false);
@@ -720,7 +726,7 @@ mod tests {
 
     // Covers: R165
     #[test]
-    #[allow(unsafe_code)]
+    #[expect(unsafe_code, reason = "the channel operation requires raw socket FFI")]
     fn the_daemon_cannot_receive_on_the_channel() {
         let (_launcher, daemon) = channel().unwrap();
         let mut byte = 0u8;

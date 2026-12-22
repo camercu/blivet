@@ -10,7 +10,10 @@
 //! `steps/process.rs`, the sequence in `sequence.rs`, and the entry points in
 //! `lib.rs`.
 
-#![allow(unsafe_code)]
+#![expect(
+    unsafe_code,
+    reason = "the wrappers call raw Unix descriptor and identity APIs"
+)]
 /// Close a file descriptor by number, ignoring errors.
 ///
 /// For a descriptor nothing owns: `close_inherited_fds` closes `3..max_fd`
@@ -29,7 +32,17 @@ pub(crate) fn raw_close(fd: i32) {
 /// `nix::unistd::initgroups` is not available on macOS, so we call libc directly.
 // macOS takes the group as `int`, others as `gid_t`. The kernel reads the bits
 // back as a `gid_t`, so the wrap is the C API's own: nobody's -2 is 4294967294.
-#[allow(clippy::as_underscore, clippy::cast_possible_wrap)]
+#[expect(
+    clippy::as_underscore,
+    reason = "initgroups takes a platform-specific group integer type"
+)]
+#[cfg_attr(
+    target_os = "macos",
+    expect(
+        clippy::cast_possible_wrap,
+        reason = "the C API consumes the group ID bit pattern"
+    )
+)]
 pub(crate) fn raw_initgroups(
     user: &std::ffi::CStr,
     group: libc::gid_t,
@@ -54,7 +67,13 @@ pub(crate) fn raw_getgroups() -> Result<Vec<libc::gid_t>, nix::errno::Errno> {
 }
 
 /// Sets the supplementary groups (`setgroups`); needs privilege.
-#[allow(clippy::useless_conversion)] // the count is a `size_t` on Linux, an `int` elsewhere
+#[cfg_attr(
+    any(target_os = "linux", target_os = "android"),
+    expect(
+        clippy::useless_conversion,
+        reason = "setgroups takes size_t on Linux and Android, int elsewhere"
+    )
+)]
 pub(crate) fn raw_setgroups(groups: &[libc::gid_t]) -> Result<(), nix::errno::Errno> {
     let len = groups
         .len()

@@ -861,7 +861,10 @@ mod tests {
     // failed start, so running the program anyway would put a live daemon
     // behind a reported failure.
     #[test]
-    #[allow(clippy::disallowed_methods)] // a test's own descriptor, not the sequence's
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own descriptor, not the sequence's"
+    )]
     fn exec_stops_when_the_marker_cannot_be_written() {
         let Some(output) = crate::test_support::isolated_output() else {
             // Not a socket: the send fails with ENOTSOCK, not EPIPE.
@@ -983,7 +986,10 @@ mod tests {
     /// slice: the call is refused, names that signal, and changes nothing,
     /// not even the signals earlier in the slice.
     #[test]
-    #[allow(unsafe_code)]
+    #[expect(
+        unsafe_code,
+        reason = "the isolated test installs a signal disposition through unsafe sigaction"
+    )]
     fn cleanup_on_signals_refuses_a_signal_that_already_has_a_handler() {
         use nix::sys::signal::{SaFlags, SigAction, SigHandler, SigSet, Signal, sigaction};
 
@@ -1027,7 +1033,10 @@ mod tests {
     /// An ignored signal is a choice too: installing over it would make the
     /// signal kill the process.
     #[test]
-    #[allow(unsafe_code)]
+    #[expect(
+        unsafe_code,
+        reason = "the isolated test installs a signal disposition through unsafe sigaction"
+    )]
     fn cleanup_on_signals_refuses_an_ignored_signal() {
         use nix::sys::signal::{SaFlags, SigAction, SigHandler, SigSet, Signal, sigaction};
 
@@ -1429,7 +1438,10 @@ mod tests {
     }
 
     #[test]
-    #[allow(clippy::disallowed_methods)] // a test probe; no stdio slot is in play
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test probe; no stdio slot is in play"
+    )]
     fn lockfile_fd_returns_some_with_lockfile() {
         use nix::fcntl::{Flock, FlockArg, OFlag, open};
         use nix::sys::stat::Mode;
@@ -1451,7 +1463,10 @@ mod tests {
     // Covers: R54 — dropping the context releases the held flock, so the
     // lockfile can be re-acquired afterward.
     #[test]
-    #[allow(clippy::disallowed_methods)] // a test probe; no stdio slot is in play
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test probe; no stdio slot is in play"
+    )]
     fn drop_releases_lockfile() {
         use nix::fcntl::{Flock, FlockArg, OFlag, open};
         use nix::sys::stat::Mode;

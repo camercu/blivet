@@ -10,7 +10,10 @@ use crate::sys;
 
 /// What `daemonize_inner` forks through: [`RealForker`] in production,
 /// `NullForker` in tests.
-#[allow(unsafe_code)]
+#[expect(
+    unsafe_code,
+    reason = "fork is restricted to the documented single-threaded boundary"
+)]
 pub(crate) trait Forker {
     /// Makes the channel the daemon reports its start through: `(read, write)`.
     /// Runs in the caller's process, so a failure is an error for the caller.
@@ -27,7 +30,10 @@ pub(crate) trait Forker {
 /// Production forker that wraps real syscalls.
 pub(crate) struct RealForker;
 
-#[allow(unsafe_code)]
+#[expect(
+    unsafe_code,
+    reason = "fork is restricted to the documented single-threaded boundary"
+)]
 impl Forker for RealForker {
     fn create_notification_pipe(&mut self) -> Result<(OwnedFd, OwnedFd), ErrorKind> {
         fn failed(e: impl std::fmt::Display) -> ErrorKind {
@@ -193,7 +199,10 @@ pub(crate) mod null_forker {
         }
     }
 
-    #[allow(unsafe_code)]
+    #[expect(
+        unsafe_code,
+        reason = "fork is restricted to the documented single-threaded boundary"
+    )]
     impl Forker for NullForker {
         fn create_notification_pipe(&mut self) -> Result<(OwnedFd, OwnedFd), ErrorKind> {
             match self.pipe {

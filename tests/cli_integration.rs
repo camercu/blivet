@@ -1,5 +1,13 @@
 #![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
+#[expect(
+    clippy::allow_attributes,
+    reason = "each integration crate consumes a different subset of these helpers"
+)]
+#[allow(
+    dead_code,
+    reason = "the same helper module is compiled independently by integration crates with different needs"
+)]
 mod helpers;
 
 use helpers::*;
@@ -817,7 +825,10 @@ fn parent_waits_for_exec_before_exiting() {
     // Non-blocking, and held until the parent has gone, so a failing run
     // neither hangs here nor strands the daemon on the FIFO. Every assertion
     // waits until after this, the one on the pidfile included.
-    #[allow(clippy::disallowed_methods)] // the test's FIFO reader, not the sequence's
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test's FIFO reader, not the sequence's"
+    )]
     let reader = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NONBLOCK)
@@ -881,7 +892,10 @@ fn pidfile_and_lockfile_fifos_are_refused_with_a_reader() {
     let dir = tempfile::tempdir().unwrap();
     let fifo = dir.path().join("startup.fifo");
     nix::unistd::mkfifo(&fifo, nix::sys::stat::Mode::S_IRWXU).unwrap();
-    #[allow(clippy::disallowed_methods)] // open a reader without waiting for a writer
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "open a reader without waiting for a writer"
+    )]
     let _reader = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NONBLOCK)
@@ -1842,7 +1856,7 @@ fn fail_with_an_unsaved_working_directory(verbose: bool) -> Option<(Option<i32>,
     }
     let dir = tempfile::tempdir().unwrap();
     let lockfile = dir.path().join("test.lock");
-    #[allow(clippy::disallowed_methods)] // the test's own lock holder
+    #[expect(clippy::disallowed_methods, reason = "the test's own lock holder")]
     let held = std::fs::File::create(&lockfile).unwrap();
     let _held = nix::fcntl::Flock::lock(held, nix::fcntl::FlockArg::LockExclusiveNonblock)
         .map_err(|(_, e)| e)

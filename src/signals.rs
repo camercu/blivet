@@ -5,7 +5,10 @@
 //! The `sigaction` and `signal` FFI this needs is allowed at module level,
 //! next to the code whose invariants it upholds.
 
-#![allow(unsafe_code)]
+#![expect(
+    unsafe_code,
+    reason = "signal dispositions and handlers require direct kernel FFI"
+)]
 
 use std::sync::atomic::{AtomicPtr, Ordering};
 
@@ -383,7 +386,7 @@ mod tests {
     /// SIGHUP and SIGINT sit below SIGTERM on every platform, and the
     /// failpoint fails at SIGTERM, so the step has replaced both first.
     #[test]
-    #[allow(unsafe_code)]
+
     fn a_reset_failing_part_way_leaves_what_it_replaced_to_put_back() {
         if !isolated() {
             return;
@@ -415,7 +418,7 @@ mod tests {
     /// for the invalid numbers BSD and macOS meet. SIGTTIN sits above
     /// SIGTERM on every platform, so its reset shows the step went on.
     #[test]
-    #[allow(unsafe_code)]
+
     fn a_signal_refused_with_einval_is_skipped() {
         if !isolated() {
             return;
@@ -437,7 +440,7 @@ mod tests {
 
     // Covers: R99
     #[test]
-    #[allow(unsafe_code)]
+
     fn reset_signal_dispositions_restores_default() {
         if !isolated() {
             return;
@@ -471,7 +474,7 @@ mod tests {
 
     // Covers: R127
     #[test]
-    #[allow(unsafe_code)]
+
     fn reset_signal_dispositions_preserves_sigpipe() {
         if !isolated() {
             return;
