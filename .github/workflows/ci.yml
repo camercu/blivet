@@ -305,7 +305,9 @@ jobs:
           "$ANDROID_REAL_CARGO" "$@" | tee "$ANDROID_CARGO_ARTIFACTS"
           EOF
           chmod +x "$capture/cargo"
-          CARGO="$capture/cargo" cargo-ndk ndk -t x86_64 -P 24 test --locked --lib --no-run
+          # cargo-ndk canonicalizes argv[0] for its linker wrapper.
+          ndk=$(command -v cargo-ndk)
+          CARGO="$capture/cargo" "$ndk" ndk -t x86_64 -P 24 test --locked --lib --no-run
           jq -r 'select(.reason == "compiler-artifact" and .target.name == "blivet"
               and (.target.kind | index("lib")) and .profile.test and .executable)
               | .executable' < "$ANDROID_CARGO_ARTIFACTS" > android-testbin-path.txt
