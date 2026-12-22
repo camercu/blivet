@@ -2,15 +2,14 @@
 
 //! The Android smoke consumer must run the artifact selected by its build.
 
-#![expect(clippy::unwrap_used, reason = "integration test helpers")]
-
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 
 fn executable(path: &Path, body: &str) {
-    std::fs::write(path, body).unwrap();
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(path, body).expect("write Android smoke fixture");
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
+        .expect("make the smoke fixture executable");
 }
 
 #[test]

@@ -1,5 +1,4 @@
 #![forbid(unsafe_code)]
-#![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
 #[expect(
     clippy::allow_attributes,
@@ -1055,7 +1054,7 @@ fn assert_switch_status(args: &[&str]) {
         .args(args)
         .args(["--", "true"])
         .output()
-        .unwrap();
+        .expect("run daemonize for the identity switch");
     assert_eq!(
         output.status.code(),
         Some(expected_switch_status()),
@@ -1855,14 +1854,14 @@ fn fail_with_an_unsaved_working_directory(verbose: bool) -> Option<(Option<i32>,
     if nix::unistd::geteuid().is_root() {
         return None;
     }
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create lockfile directory");
     let lockfile = dir.path().join("test.lock");
     #[expect(clippy::disallowed_methods, reason = "the test's own lock holder")]
-    let held = std::fs::File::create(&lockfile).unwrap();
+    let held = std::fs::File::create(&lockfile).expect("create lockfile");
     let _held = nix::fcntl::Flock::lock(held, nix::fcntl::FlockArg::LockExclusiveNonblock)
         .map_err(|(_, e)| e)
-        .unwrap();
-    let start = tempfile::tempdir().unwrap();
+        .expect("hold the conflicting lock");
+    let start = tempfile::tempdir().expect("create starting directory");
 
     // The shell enters the directory, then takes away its search permission,
     // so the CLI cannot save it.
@@ -1871,11 +1870,14 @@ fn fail_with_an_unsaved_working_directory(verbose: bool) -> Option<(Option<i32>,
         .args(["-c", "chmod 0 . && exec \"$0\" \"$@\""])
         .arg(daemonize_bin())
         .args(verbose.then_some("-v"))
-        .args(["-f", "-l", lockfile.to_str().unwrap(), "--", "true"])
+        .args(["-f", "-l"])
+        .arg(&lockfile)
+        .args(["--", "true"])
         .output()
-        .unwrap();
+        .expect("run daemonize from the unsearchable directory");
 
-    std::fs::set_permissions(start.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::set_permissions(start.path(), std::fs::Permissions::from_mode(0o755))
+        .expect("restore directory permissions for cleanup");
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
     let reported = stderr
         .lines()

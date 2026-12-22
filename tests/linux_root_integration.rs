@@ -5,7 +5,6 @@
 //! These tests are `#[ignore]` by default and run via `--include-ignored`
 //! inside the Docker container (which runs as root on Linux).
 
-#![expect(clippy::unwrap_used, reason = "integration test helpers")]
 // Printing that may panic is fine here: test output.
 
 #[expect(
@@ -28,36 +27,51 @@ fn daemonize_cmd() -> Command {
 /// The UID the container's passwd database gives `user`. Panics if the lookup
 /// fails: a test comparing against it has nothing to assert without it.
 fn uid_of(user: &str) -> u32 {
-    let out = Command::new("id").args(["-u", user]).output().unwrap();
+    let out = Command::new("id")
+        .args(["-u", user])
+        .output()
+        .expect("run id -u");
     assert!(
         out.status.success(),
         "id -u {user} failed: the image is missing the test user"
     );
-    String::from_utf8_lossy(&out.stdout).trim().parse().unwrap()
+    String::from_utf8_lossy(&out.stdout)
+        .trim()
+        .parse()
+        .expect("id -u must print a numeric UID")
 }
 
 /// The primary GID the container's passwd database gives `user`, failing
 /// loudly like [`uid_of`].
 fn primary_gid_of(user: &str) -> u32 {
-    let out = Command::new("id").args(["-g", user]).output().unwrap();
+    let out = Command::new("id")
+        .args(["-g", user])
+        .output()
+        .expect("run id -g");
     assert!(
         out.status.success(),
         "id -g {user} failed: the image is missing the test user"
     );
-    String::from_utf8_lossy(&out.stdout).trim().parse().unwrap()
+    String::from_utf8_lossy(&out.stdout)
+        .trim()
+        .parse()
+        .expect("id -g must print a numeric GID")
 }
 
 /// Every GID `user` belongs to, primary first, failing loudly like
 /// [`uid_of`].
 fn groups_of(user: &str) -> Vec<u32> {
-    let out = Command::new("id").args(["-G", user]).output().unwrap();
+    let out = Command::new("id")
+        .args(["-G", user])
+        .output()
+        .expect("run id -G");
     assert!(
         out.status.success(),
         "id -G {user} failed: the image is missing the test user"
     );
     String::from_utf8_lossy(&out.stdout)
         .split_whitespace()
-        .map(|g| g.parse().unwrap())
+        .map(|g| g.parse().expect("id -G must list numeric GIDs"))
         .collect()
 }
 
@@ -67,13 +81,18 @@ fn gid_of_group(group: &str) -> u32 {
     let out = Command::new("getent")
         .args(["group", group])
         .output()
-        .unwrap();
+        .expect("run getent group");
     assert!(
         out.status.success(),
         "getent group {group} failed: the image is missing the test group"
     );
     let line = String::from_utf8_lossy(&out.stdout);
-    line.trim().split(':').nth(2).unwrap().parse().unwrap()
+    line.trim()
+        .split(':')
+        .nth(2)
+        .expect("group record must contain a GID")
+        .parse()
+        .expect("group GID must be numeric")
 }
 
 /// Check that we are running as root on Linux. Returns false otherwise.

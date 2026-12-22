@@ -22,7 +22,6 @@
 //! The uncovered set is printed by `report_uncovered_requirements` (run with
 //! `--ignored --nocapture`) so closing gaps is a visible, deliberate act.
 
-#![expect(clippy::unwrap_used, reason = "integration test helpers")]
 // Printing that may panic is fine here: test output.
 
 use std::collections::BTreeSet;
@@ -51,7 +50,8 @@ fn manifest_dir() -> PathBuf {
 /// two `- R42.` lines make every `// Covers: R42` tag ambiguous, and the
 /// coverage ratchet counts the pair once.
 fn spec_requirement_numbers() -> Vec<u32> {
-    let spec = std::fs::read_to_string(manifest_dir().join("docs/SPEC.md")).unwrap();
+    let spec = std::fs::read_to_string(manifest_dir().join("docs/SPEC.md"))
+        .expect("read numbered requirements from docs/SPEC.md");
     let mut reqs = Vec::new();
     for line in spec.lines() {
         let t = line.trim_start();
