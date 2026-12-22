@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 //! The Android smoke consumer must run the artifact selected by its build.
 
 #![expect(clippy::unwrap_used, reason = "integration test helpers")]

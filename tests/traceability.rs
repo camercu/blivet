@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 //! Requirement traceability enforcement.
 //!
 //! Acceptance criteria live in `docs/SPEC.md` as `- R<n>. ...` lines. Tests

@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 //! The parts of `README.md` and `docs/SPEC.md` that a machine owns.
 //!
 //! Two facts in those documents are derived from somewhere else and change

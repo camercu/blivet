@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 //! E2E test for the `daemonize` single-threaded guard (R45).
 //!
 //! `daemonize` reads the process thread count and panics if more than

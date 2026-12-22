@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 //! Integration tests for Linux-specific and root-only features.
 //!
 //! These tests are `#[ignore]` by default and run via `--include-ignored`

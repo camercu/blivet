@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 //! A container tier must not report success having run no tests.
 //!
 //! `cargo test` prints `test result: ok.` and exits 0 when it matches no

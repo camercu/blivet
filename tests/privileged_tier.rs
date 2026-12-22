@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 //! Tests for `scripts/privileged-test.sh`, the privileged container tier.
 //!
 //! The script asserts what the tier claims: that it is root, and that the run

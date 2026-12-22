@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 //! Resolves the target OS into the capabilities it has, and emits one `cfg`
 //! alias per capability.
 //!
