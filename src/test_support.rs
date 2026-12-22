@@ -120,17 +120,10 @@ fn current_test_name() -> String {
 /// inside the test binary. A caller that expects the child to fail, or to die
 /// on a signal, still gets its own verdict from the returned [`Output`]; this
 /// only rules out the child having run nothing.
-#[cfg_attr(
-    any(target_os = "android", target_os = "illumos"),
-    expect(
-        clippy::missing_const_for_thread_local,
-        reason = "RERAN is already const; the TLS lint misfires on these targets"
-    )
-)]
 fn rerun(test_name: &str, arg: Option<&OsStr>) -> Output {
     // libtest runs each test on a thread of its own, so this is per test.
     thread_local! {
-        static RERAN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+        static RERAN: std::cell::Cell<bool> = std::cell::Cell::default();
     }
     assert!(
         !RERAN.replace(true),
